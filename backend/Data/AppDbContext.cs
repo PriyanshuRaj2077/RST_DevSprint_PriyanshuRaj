@@ -73,7 +73,7 @@ public class AppDbContext : DbContext
             entity.Property(e => e.StrictnessLevel)
                 .HasConversion<string>()
                 .HasMaxLength(32)
-                .HasDefaultValue(ProctoringStrictnessLevel.Standard)
+                .HasDefaultValue(ExamStrictness.Standard)
                 .ValueGeneratedNever();
             entity.Property(e => e.FullscreenPolicy)
                 .HasConversion<string>()
@@ -194,9 +194,15 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ExamActivityLog>(entity =>
         {
             entity.HasKey(l => l.Id);
+            entity.HasIndex(l => new { l.ExamId, l.StudentId, l.OccurredAt });
             entity.Property(l => l.EventType).HasConversion<string>().HasMaxLength(32);
             entity.Property(l => l.Source).HasMaxLength(32).HasDefaultValue("Browser").ValueGeneratedNever();
             entity.Property(l => l.IsViolation).HasDefaultValue(true).ValueGeneratedNever();
+
+            entity.HasOne(l => l.Exam)
+                .WithMany()
+                .HasForeignKey(l => l.ExamId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(l => l.Attempt)
                 .WithMany(a => a.ActivityLogs)

@@ -22,7 +22,7 @@ public enum AttemptStatus
     Evaluated
 }
 
-public enum ProctoringStrictnessLevel
+public enum ExamStrictness
 {
     Relaxed,
     Standard,

@@ -76,9 +76,9 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/proctoring")]
-    public async Task<ActionResult<ExamSummaryDto>> UpdateProctoring(
+    public async Task<ActionResult<ProctoringPolicyDto>> UpdateProctoring(
         Guid id,
-        [FromBody] UpdateExamProctoringRequestDto request)
+        [FromBody] ProctoringPolicyDto request)
     {
         var (userId, isAdmin) = GetCallerContext();
         var updated = await _examService.UpdateProctoringAsync(id, request, userId, isAdmin);

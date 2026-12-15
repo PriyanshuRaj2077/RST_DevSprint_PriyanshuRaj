@@ -40,9 +40,15 @@ public class MonitoringService
         Guid studentId)
     {
         var eventType = ParseMonitoringEventType(request.EventType);
-        var isCameraEvent = AllowedCameraEventTypes.Contains(eventType);
-        var source = ResolveSource(request.Source, isCameraEvent);
-        var isViolation = eventType != ActivityEventType.CameraSummary;
+        var isCameraEvent = eventType.ToString().StartsWith("Camera", StringComparison.Ordinal);
+        var source = isCameraEvent ? "Camera" : "Browser";
+
+        if (!string.IsNullOrWhiteSpace(request.Source)
+            && !request.Source.Trim().Equals("Browser", StringComparison.OrdinalIgnoreCase)
+            && !request.Source.Trim().Equals("Camera", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BadRequestException("Source must be either 'Browser' or 'Camera'.");
+        }
 
         var attempt = await _db.ExamAttempts
             .Include(a => a.Exam)
@@ -59,12 +65,14 @@ public class MonitoringService
             throw new BadRequestException("Activity events can only be logged for an in-progress attempt.");
         }
 
-        var details = ValidateAndSanitizeDetails(request.Details, isCameraEvent);
+        var details = ValidateAndSanitizeDetails(request.Details);
+        var isViolation = ComputeIsViolation(attempt.Exam, eventType, isCameraEvent);
 
         var now = DateTime.UtcNow;
         var log = new ExamActivityLog
         {
             Id = Guid.NewGuid(),
+            ExamId = attempt.ExamId,
             AttemptId = attempt.Id,
             StudentId = studentId,
             EventType = eventType,
@@ -88,26 +96,25 @@ public class MonitoringService
 
         var maxViolations = attempt.Exam.MaxViolationsBeforeAutoSubmit;
         var autoFinalized = false;
+        string? message = null;
 
         if (isViolation && maxViolations.HasValue && violationCount >= maxViolations.Value)
         {
             await _evaluationService.FinalizeAndEvaluateAsync(attempt.Id, isAutoFinalized: true);
             autoFinalized = true;
+            message = "Maximum violations reached. Attempt automatically finalized.";
         }
 
         return new MonitoringEventResponseDto
         {
             Id = log.Id,
-            AttemptId = log.AttemptId,
-            StudentId = log.StudentId,
             EventType = log.EventType.ToString(),
             Source = log.Source,
             IsViolation = log.IsViolation,
-            Details = log.Details,
-            OccurredAtUtc = log.OccurredAt,
             ViolationCount = violationCount,
-            MaxViolationsBeforeAutoSubmit = maxViolations,
-            AutoFinalized = autoFinalized
+            MaxViolations = maxViolations,
+            AutoFinalized = autoFinalized,
+            Message = message
         };
     }
 
@@ -135,7 +142,7 @@ public class MonitoringService
         var logs = await _db.ExamActivityLogs
             .AsNoTracking()
             .Include(l => l.Student)
-            .Where(l => l.Attempt.ExamId == examId)
+            .Where(l => l.ExamId == examId)
             .OrderBy(l => l.OccurredAt)
             .ToListAsync();
 
@@ -147,9 +154,33 @@ public class MonitoringService
             .Select(attempt =>
             {
                 logsByAttemptId.TryGetValue(attempt.Id, out var attemptLogs);
-                return BuildStudentSummary(attempt, attemptLogs ?? []);
+                attemptLogs ??= [];
+                var counts = ComputeCounts(attemptLogs);
+
+                return new StudentMonitoringSummaryDto
+                {
+                    StudentId = attempt.StudentId,
+                    StudentName = attempt.Student.FullName,
+                    Email = attempt.Student.Email,
+                    AttemptId = attempt.Id,
+                    TabSwitchCount = counts.TabSwitchCount,
+                    WindowBlurCount = counts.WindowBlurCount,
+                    FullscreenExitCount = counts.FullscreenExitCount,
+                    CopyPasteCount = counts.CopyPasteCount,
+                    ContextMenuCount = counts.ContextMenuCount,
+                    CameraNoFaceCount = counts.CameraNoFaceCount,
+                    CameraMultipleFacesCount = counts.CameraMultipleFacesCount,
+                    CameraObstructedCount = counts.CameraObstructedCount,
+                    CameraDisconnectedCount = counts.CameraDisconnectedCount,
+                    TotalCameraAlerts = counts.CameraNoFaceCount
+                        + counts.CameraMultipleFacesCount
+                        + counts.CameraObstructedCount
+                        + counts.CameraDisconnectedCount,
+                    TotalViolations = counts.TotalViolations,
+                    TotalEvents = counts.TotalEvents
+                };
             })
-            .OrderByDescending(s => s.ViolationCount)
+            .OrderByDescending(s => s.TotalViolations)
             .ThenByDescending(s => s.TotalEvents)
             .ThenBy(s => s.StudentName)
             .ToList();
@@ -181,53 +212,84 @@ public class MonitoringService
         var attempt = await _db.ExamAttempts
             .AsNoTracking()
             .Include(a => a.Student)
-            .FirstOrDefaultAsync(a => a.ExamId == examId && a.StudentId == studentId)
-            ?? throw new NotFoundException($"No attempt found for student '{studentId}' in examination '{examId}'.");
+            .FirstOrDefaultAsync(a => a.ExamId == examId && a.StudentId == studentId);
+
+        User? studentUser = attempt?.Student;
+        if (studentUser is null)
+        {
+            var assignment = await _db.ExamAssignments
+                .AsNoTracking()
+                .Include(a => a.Student)
+                .FirstOrDefaultAsync(a => a.ExamId == examId && a.StudentId == studentId)
+                ?? throw new NotFoundException($"Student '{studentId}' is neither assigned to nor attempted examination '{examId}'.");
+            studentUser = assignment.Student;
+        }
 
         var logs = await _db.ExamActivityLogs
             .AsNoTracking()
             .Include(l => l.Student)
-            .Where(l => l.AttemptId == attempt.Id)
-            .OrderBy(l => l.OccurredAt)
+            .Where(l => l.ExamId == examId && l.StudentId == studentId)
+            .OrderByDescending(l => l.OccurredAt)
             .ToListAsync();
 
         return new StudentExamMonitoringDetailDto
         {
             Disclaimer = "Browser and camera monitoring is best-effort and provides review signals only.",
-            ExamId = exam.Id,
-            ExamTitle = exam.Title,
-            AttemptId = attempt.Id,
-            AttemptStatus = attempt.Status.ToString(),
-            Summary = BuildStudentSummary(attempt, logs),
+            Student = new StudentDrilldownInfoDto
+            {
+                StudentId = studentUser.Id,
+                StudentName = studentUser.FullName,
+                Email = studentUser.Email,
+                AttemptId = attempt?.Id,
+                AttemptStatus = attempt?.Status.ToString(),
+                StartedAtUtc = attempt?.StartedAt,
+                SubmittedAtUtc = attempt?.SubmittedAt
+            },
+            Counts = ComputeCounts(logs),
             Logs = logs.Select(MapToLogItem).ToList()
         };
     }
 
-    private static StudentMonitoringSummaryDto BuildStudentSummary(
-        ExamAttempt attempt,
-        List<ExamActivityLog> attemptLogs)
+    private static bool ComputeIsViolation(Examination exam, ActivityEventType eventType, bool isCameraEvent)
     {
-        var tabSwitchCount = attemptLogs.Count(l => l.EventType is ActivityEventType.TabSwitch or ActivityEventType.TabSwitched);
-        var windowBlurCount = attemptLogs.Count(l => l.EventType is ActivityEventType.WindowBlur or ActivityEventType.WindowBlurred);
-        var fullscreenExitCount = attemptLogs.Count(l => l.EventType == ActivityEventType.FullscreenExit);
-        var copyPasteCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CopyPaste);
-        var contextMenuCount = attemptLogs.Count(l => l.EventType == ActivityEventType.ContextMenu);
-        var cameraNoFaceCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CameraNoFace);
-        var cameraMultipleFacesCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CameraMultipleFaces);
-        var cameraObstructedCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CameraObstructed);
-        var cameraDisconnectedCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CameraDisconnected);
-        var cameraSummaryCount = attemptLogs.Count(l => l.EventType == ActivityEventType.CameraSummary);
-        var violationCount = attemptLogs.Count(l => l.IsViolation);
+        if (eventType == ActivityEventType.CameraSummary)
+        {
+            return false;
+        }
+
+        if (isCameraEvent)
+        {
+            return exam.EnableCameraMonitoring;
+        }
+
+        return eventType switch
+        {
+            ActivityEventType.TabSwitch or ActivityEventType.WindowBlur => exam.TrackTabSwitch,
+            ActivityEventType.CopyPaste or ActivityEventType.ContextMenu => exam.BlockCopyPaste,
+            ActivityEventType.FullscreenExit => exam.FullscreenPolicy != FullscreenPolicy.Off,
+            _ => true
+        };
+    }
+
+    private static StudentDrilldownCountsDto ComputeCounts(List<ExamActivityLog> logs)
+    {
+        var tabSwitchCount = logs.Count(l => l.EventType is ActivityEventType.TabSwitch or ActivityEventType.TabSwitched);
+        var windowBlurCount = logs.Count(l => l.EventType is ActivityEventType.WindowBlur or ActivityEventType.WindowBlurred);
+        var fullscreenExitCount = logs.Count(l => l.EventType == ActivityEventType.FullscreenExit);
+        var copyPasteCount = logs.Count(l => l.EventType == ActivityEventType.CopyPaste);
+        var contextMenuCount = logs.Count(l => l.EventType == ActivityEventType.ContextMenu);
+        var cameraNoFaceCount = logs.Count(l => l.EventType == ActivityEventType.CameraNoFace);
+        var cameraMultipleFacesCount = logs.Count(l => l.EventType == ActivityEventType.CameraMultipleFaces);
+        var cameraObstructedCount = logs.Count(l => l.EventType == ActivityEventType.CameraObstructed);
+        var cameraDisconnectedCount = logs.Count(l => l.EventType == ActivityEventType.CameraDisconnected);
+        var cameraSummaryCount = logs.Count(l => l.EventType == ActivityEventType.CameraSummary);
+        var totalViolations = logs.Count(l => l.IsViolation);
 
         var totalEvents = tabSwitchCount + windowBlurCount + fullscreenExitCount + copyPasteCount + contextMenuCount
             + cameraNoFaceCount + cameraMultipleFacesCount + cameraObstructedCount + cameraDisconnectedCount + cameraSummaryCount;
 
-        return new StudentMonitoringSummaryDto
+        return new StudentDrilldownCountsDto
         {
-            StudentId = attempt.StudentId,
-            StudentName = attempt.Student.FullName,
-            Email = attempt.Student.Email,
-            AttemptId = attempt.Id,
             TabSwitchCount = tabSwitchCount,
             WindowBlurCount = windowBlurCount,
             FullscreenExitCount = fullscreenExitCount,
@@ -238,7 +300,7 @@ public class MonitoringService
             CameraObstructedCount = cameraObstructedCount,
             CameraDisconnectedCount = cameraDisconnectedCount,
             CameraSummaryCount = cameraSummaryCount,
-            ViolationCount = violationCount,
+            TotalViolations = totalViolations,
             TotalEvents = totalEvents
         };
     }
@@ -250,8 +312,8 @@ public class MonitoringService
         StudentId = l.StudentId,
         StudentName = l.Student.FullName,
         Email = l.Student.Email,
-        EventType = l.EventType.ToString(),
         Source = l.Source,
+        EventType = l.EventType.ToString(),
         IsViolation = l.IsViolation,
         OccurredAtUtc = l.OccurredAt,
         Details = l.Details
@@ -271,47 +333,25 @@ public class MonitoringService
         return parsed;
     }
 
-    private static string ResolveSource(string? rawSource, bool isCameraEvent)
-    {
-        if (string.IsNullOrWhiteSpace(rawSource))
-        {
-            return isCameraEvent ? "Camera" : "Browser";
-        }
-
-        var trimmed = rawSource.Trim();
-        if (trimmed.Equals("Browser", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Browser";
-        }
-
-        if (trimmed.Equals("Camera", StringComparison.OrdinalIgnoreCase))
-        {
-            return "Camera";
-        }
-
-        throw new BadRequestException("Source must be either 'Browser' or 'Camera'.");
-    }
-
-    private static string? ValidateAndSanitizeDetails(string? rawDetails, bool isCameraEvent)
+    private static string? ValidateAndSanitizeDetails(string? rawDetails)
     {
         if (string.IsNullOrWhiteSpace(rawDetails))
         {
-            return isCameraEvent ? "Camera status signal recorded." : null;
+            return null;
         }
 
         var trimmed = rawDetails.Trim();
-        if (trimmed.Contains("data:image/", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("data:video/", StringComparison.OrdinalIgnoreCase)
+        if (trimmed.Contains("data:image", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("data:video", StringComparison.OrdinalIgnoreCase)
             || trimmed.Contains(";base64,", StringComparison.OrdinalIgnoreCase))
         {
             throw new BadRequestException(
                 "Media blobs and base64 image payloads are strictly forbidden; store plain-text summaries only.");
         }
 
-        var maxLen = isCameraEvent ? 500 : 1000;
-        if (trimmed.Length > maxLen)
+        if (trimmed.Length > 500)
         {
-            throw new BadRequestException($"Details must not exceed {maxLen} characters.");
+            throw new BadRequestException("Details must not exceed 500 characters.");
         }
 
         return trimmed;

@@ -15,7 +15,7 @@ public class StudentExamListItemDto
     public Guid? AttemptId { get; set; }
     public string? AttemptStatus { get; set; }
     public string WindowStatus { get; set; } = string.Empty;
-    public ExamProctoringConfigDto Proctoring { get; set; } = new();
+    public ProctoringPolicyDto ProctoringPolicy { get; set; } = new();
 }
 
 public class SavedAnswerDto
@@ -36,7 +36,7 @@ public class AttemptStateDto
     public DateTime ServerUtcNow { get; set; }
     public int RemainingSeconds { get; set; }
     public int ViolationCount { get; set; }
-    public ExamProctoringConfigDto Proctoring { get; set; } = new();
+    public ProctoringPolicyDto ProctoringPolicy { get; set; } = new();
     public List<QuestionStudentDto> Questions { get; set; } = new();
     public List<SavedAnswerDto> SavedAnswers { get; set; } = new();
 }

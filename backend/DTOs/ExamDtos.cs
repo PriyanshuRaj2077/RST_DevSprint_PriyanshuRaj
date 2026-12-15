@@ -1,6 +1,6 @@
 namespace ExamSphere.Api.DTOs;
 
-public class ExamProctoringConfigDto
+public class ProctoringPolicyDto
 {
     public string StrictnessLevel { get; set; } = "Standard";
     public bool EnableCameraMonitoring { get; set; }
@@ -8,17 +8,6 @@ public class ExamProctoringConfigDto
     public string FullscreenPolicy { get; set; } = "WarnOnly";
     public bool TrackTabSwitch { get; set; } = true;
     public bool BlockCopyPaste { get; set; } = true;
-    public int? MaxViolationsBeforeAutoSubmit { get; set; }
-}
-
-public class UpdateExamProctoringRequestDto
-{
-    public string StrictnessLevel { get; set; } = "Standard";
-    public bool? EnableCameraMonitoring { get; set; }
-    public bool? RequireCameraToStart { get; set; }
-    public string? FullscreenPolicy { get; set; }
-    public bool? TrackTabSwitch { get; set; }
-    public bool? BlockCopyPaste { get; set; }
     public int? MaxViolationsBeforeAutoSubmit { get; set; }
 }
 
@@ -32,7 +21,7 @@ public class CreateExamRequestDto
     public int? DurationMinutes { get; set; }
     public int PassingMarks { get; set; }
     public List<Guid> QuestionIds { get; set; } = new();
-    public UpdateExamProctoringRequestDto? Proctoring { get; set; }
+    public ProctoringPolicyDto? ProctoringPolicy { get; set; }
 }
 
 public class UpdateExamRequestDto
@@ -45,7 +34,7 @@ public class UpdateExamRequestDto
     public int? DurationMinutes { get; set; }
     public int PassingMarks { get; set; }
     public List<Guid> QuestionIds { get; set; } = new();
-    public UpdateExamProctoringRequestDto? Proctoring { get; set; }
+    public ProctoringPolicyDto? ProctoringPolicy { get; set; }
 }
 
 public class ExamSummaryDto
@@ -66,7 +55,7 @@ public class ExamSummaryDto
     public int QuestionCount { get; set; }
     public int AssignedStudentCount { get; set; }
     public string Status { get; set; } = string.Empty;
-    public ExamProctoringConfigDto Proctoring { get; set; } = new();
+    public ProctoringPolicyDto ProctoringPolicy { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

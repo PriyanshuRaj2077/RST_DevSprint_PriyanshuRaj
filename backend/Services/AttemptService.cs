@@ -74,7 +74,7 @@ public class AttemptService
                 AttemptId = attempt?.Id,
                 AttemptStatus = attempt?.Status.ToString(),
                 WindowStatus = windowStatus,
-                Proctoring = ExamService.MapProctoringConfig(exam)
+                ProctoringPolicy = ExamService.MapProctoringPolicy(exam)
             });
         }
 
@@ -324,7 +324,7 @@ public class AttemptService
             ServerUtcNow = now,
             RemainingSeconds = remainingSeconds,
             ViolationCount = attempt.ActivityLogs.Count(l => l.IsViolation),
-            Proctoring = ExamService.MapProctoringConfig(attempt.Exam),
+            ProctoringPolicy = ExamService.MapProctoringPolicy(attempt.Exam),
             Questions = attempt.Exam.ExamQuestions
                 .OrderBy(eq => eq.OrderIndex)
                 .Select(eq => new QuestionStudentDto

@@ -32,16 +32,18 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Details")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("EventType")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsViolation")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
@@ -50,7 +52,6 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<string>("Source")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("Browser");
@@ -63,6 +64,8 @@ namespace ExamSphere.Api.Migrations
                     b.HasIndex("AttemptId");
 
                     b.HasIndex("StudentId");
+
+                    b.HasIndex("ExamId", "StudentId", "OccurredAt");
 
                     b.ToTable("ExamActivityLogs");
                 });
@@ -213,7 +216,6 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<bool>("BlockCopyPaste")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
@@ -231,7 +233,6 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("EnableCameraMonitoring")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
@@ -240,7 +241,6 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<string>("FullscreenPolicy")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("WarnOnly");
@@ -255,7 +255,6 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("RequireCameraToStart")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
@@ -267,7 +266,6 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<string>("StrictnessLevel")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("Standard");
@@ -284,7 +282,6 @@ namespace ExamSphere.Api.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("TrackTabSwitch")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
@@ -485,6 +482,12 @@ namespace ExamSphere.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ExamSphere.Api.Models.Examination", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("ExamSphere.Api.Models.User", "Student")
                         .WithMany("ActivityLogs")
                         .HasForeignKey("StudentId")
@@ -492,6 +495,8 @@ namespace ExamSphere.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Attempt");
+
+                    b.Navigation("Exam");
 
                     b.Navigation("Student");
                 });

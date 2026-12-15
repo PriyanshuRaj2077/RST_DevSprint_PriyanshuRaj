@@ -58,7 +58,7 @@ public class ExamService
             request.PassingMarks,
             request.QuestionIds);
 
-        var proctoring = ResolveProctoringSettings(request.Proctoring);
+        var proctoring = ResolveProctoringSettings(request.ProctoringPolicy);
 
         var examId = Guid.NewGuid();
         var exam = new Examination
@@ -131,9 +131,9 @@ public class ExamService
         exam.DurationMinutes = validated.DurationMinutes;
         exam.TotalMarks = validated.TotalMarks;
         exam.PassingMarks = validated.PassingMarks;
-        if (request.Proctoring is not null)
+        if (request.ProctoringPolicy is not null)
         {
-            var proctoring = ResolveProctoringSettings(request.Proctoring);
+            var proctoring = ResolveProctoringSettings(request.ProctoringPolicy);
             exam.StrictnessLevel = proctoring.StrictnessLevel;
             exam.EnableCameraMonitoring = proctoring.EnableCameraMonitoring;
             exam.RequireCameraToStart = proctoring.RequireCameraToStart;
@@ -203,16 +203,13 @@ public class ExamService
         return MapToSummaryDto(exam, DateTime.UtcNow);
     }
 
-    public async Task<ExamSummaryDto> UpdateProctoringAsync(
+    public async Task<ProctoringPolicyDto> UpdateProctoringAsync(
         Guid id,
-        UpdateExamProctoringRequestDto request,
+        ProctoringPolicyDto request,
         Guid currentUserId,
         bool isAdmin)
     {
         var exam = await _db.Examinations
-            .Include(e => e.Subject)
-            .Include(e => e.ExamQuestions)
-            .Include(e => e.Assignments)
             .FirstOrDefaultAsync(e => e.Id == id)
             ?? throw new NotFoundException($"Examination '{id}' was not found.");
 
@@ -230,7 +227,7 @@ public class ExamService
 
         await _db.SaveChangesAsync();
 
-        return MapToSummaryDto(exam, DateTime.UtcNow);
+        return MapProctoringPolicy(exam);
     }
 
     public async Task<AssignStudentsResponseDto> AssignStudentsAsync(
@@ -433,7 +430,7 @@ public class ExamService
         return nowUtc <= endUtc ? "Active" : "Completed";
     }
 
-    public static ExamProctoringConfigDto MapProctoringConfig(Examination exam) => new()
+    public static ProctoringPolicyDto MapProctoringPolicy(Examination exam) => new()
     {
         StrictnessLevel = exam.StrictnessLevel.ToString(),
         EnableCameraMonitoring = exam.EnableCameraMonitoring,
@@ -444,12 +441,12 @@ public class ExamService
         MaxViolationsBeforeAutoSubmit = exam.MaxViolationsBeforeAutoSubmit
     };
 
-    private static ResolvedProctoringSettings ResolveProctoringSettings(UpdateExamProctoringRequestDto? input)
+    private static ResolvedProctoringSettings ResolveProctoringSettings(ProctoringPolicyDto? input)
     {
         if (input is null)
         {
             return new ResolvedProctoringSettings(
-                ProctoringStrictnessLevel.Standard,
+                ExamStrictness.Standard,
                 false,
                 false,
                 FullscreenPolicy.WarnOnly,
@@ -460,46 +457,27 @@ public class ExamService
 
         if (string.IsNullOrWhiteSpace(input.StrictnessLevel)
             || int.TryParse(input.StrictnessLevel.Trim(), out _)
-            || !Enum.TryParse<ProctoringStrictnessLevel>(input.StrictnessLevel.Trim(), ignoreCase: true, out var strictness)
+            || !Enum.TryParse<ExamStrictness>(input.StrictnessLevel.Trim(), ignoreCase: true, out var strictness)
             || !Enum.IsDefined(strictness))
         {
             throw new BadRequestException("StrictnessLevel must be one of: Relaxed, Standard, Hardest, Custom.");
         }
 
-        var (defEnableCam, defRequireCam, defFsPolicy, defTabSwitch, defCopyPaste, defMaxViolations) = strictness switch
+        if (string.IsNullOrWhiteSpace(input.FullscreenPolicy)
+            || int.TryParse(input.FullscreenPolicy.Trim(), out _)
+            || !Enum.TryParse<FullscreenPolicy>(input.FullscreenPolicy.Trim(), ignoreCase: true, out var fsPolicy)
+            || !Enum.IsDefined(fsPolicy))
         {
-            ProctoringStrictnessLevel.Relaxed => (false, false, FullscreenPolicy.Off, false, false, (int?)null),
-            ProctoringStrictnessLevel.Hardest => (true, true, FullscreenPolicy.HardLock, true, true, (int?)5),
-            _ => (false, false, FullscreenPolicy.WarnOnly, true, true, (int?)null)
-        };
-
-        FullscreenPolicy fsPolicy = defFsPolicy;
-        if (!string.IsNullOrWhiteSpace(input.FullscreenPolicy))
-        {
-            if (int.TryParse(input.FullscreenPolicy.Trim(), out _)
-                || !Enum.TryParse<FullscreenPolicy>(input.FullscreenPolicy.Trim(), ignoreCase: true, out fsPolicy)
-                || !Enum.IsDefined(fsPolicy))
-            {
-                throw new BadRequestException("FullscreenPolicy must be one of: Off, WarnOnly, HardLock.");
-            }
+            throw new BadRequestException("FullscreenPolicy must be one of: Off, WarnOnly, HardLock.");
         }
 
-        var enableCamera = input.EnableCameraMonitoring ?? defEnableCam;
-        var requireCamera = input.RequireCameraToStart ?? defRequireCam;
-        var trackTabSwitch = input.TrackTabSwitch ?? defTabSwitch;
-        var blockCopyPaste = input.BlockCopyPaste ?? defCopyPaste;
-        var maxViolations = strictness == ProctoringStrictnessLevel.Custom || input.MaxViolationsBeforeAutoSubmit.HasValue
-            ? input.MaxViolationsBeforeAutoSubmit
-            : defMaxViolations;
+        var enableCamera = input.EnableCameraMonitoring;
+        var requireCamera = enableCamera && input.RequireCameraToStart;
 
-        if (requireCamera && !enableCamera)
+        if (input.MaxViolationsBeforeAutoSubmit.HasValue
+            && (input.MaxViolationsBeforeAutoSubmit.Value < 1 || input.MaxViolationsBeforeAutoSubmit.Value > 50))
         {
-            throw new BadRequestException("RequireCameraToStart cannot be enabled when EnableCameraMonitoring is false.");
-        }
-
-        if (maxViolations.HasValue && maxViolations.Value <= 0)
-        {
-            throw new BadRequestException("MaxViolationsBeforeAutoSubmit must be greater than 0 when set.");
+            throw new BadRequestException("MaxViolationsBeforeAutoSubmit must be between 1 and 50.");
         }
 
         return new ResolvedProctoringSettings(
@@ -507,9 +485,9 @@ public class ExamService
             enableCamera,
             requireCamera,
             fsPolicy,
-            trackTabSwitch,
-            blockCopyPaste,
-            maxViolations);
+            input.TrackTabSwitch,
+            input.BlockCopyPaste,
+            input.MaxViolationsBeforeAutoSubmit);
     }
 
     private static ExamSummaryDto MapToSummaryDto(Examination exam, DateTime nowUtc) => new()
@@ -530,7 +508,7 @@ public class ExamService
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),
-        Proctoring = MapProctoringConfig(exam),
+        ProctoringPolicy = MapProctoringPolicy(exam),
         CreatedAt = exam.CreatedAt,
         UpdatedAt = exam.UpdatedAt
     };
@@ -553,7 +531,7 @@ public class ExamService
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),
-        Proctoring = MapProctoringConfig(exam),
+        ProctoringPolicy = MapProctoringPolicy(exam),
         CreatedAt = exam.CreatedAt,
         UpdatedAt = exam.UpdatedAt,
         Questions = exam.ExamQuestions
@@ -573,7 +551,7 @@ public class ExamService
     };
 
     private sealed record ResolvedProctoringSettings(
-        ProctoringStrictnessLevel StrictnessLevel,
+        ExamStrictness StrictnessLevel,
         bool EnableCameraMonitoring,
         bool RequireCameraToStart,
         FullscreenPolicy FullscreenPolicy,
