@@ -12,21 +12,23 @@ using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var portEnv = Environment.GetEnvironmentVariable("PORT");
+var portEnv = FirstNonEmpty(Environment.GetEnvironmentVariable("PORT"));
 if (!string.IsNullOrWhiteSpace(portEnv))
 {
     builder.WebHost.UseUrls($"http://+:{portEnv}");
 }
 
-var rawConnectionString = Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING")
-    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
-    ?? builder.Configuration.GetConnectionString("DefaultConnection")
+var rawConnectionString = FirstNonEmpty(
+        Environment.GetEnvironmentVariable("DATABASE_CONNECTION_STRING"),
+        Environment.GetEnvironmentVariable("DATABASE_URL"),
+        builder.Configuration.GetConnectionString("DefaultConnection"))
     ?? throw new InvalidOperationException("Database connection string is not configured.");
 
 var connectionString = NormalizePostgresConnectionString(rawConnectionString);
 
-var jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
-    ?? builder.Configuration["Jwt:Secret"]
+var jwtSecret = FirstNonEmpty(
+        Environment.GetEnvironmentVariable("JWT_SECRET"),
+        builder.Configuration["Jwt:Secret"])
     ?? throw new InvalidOperationException("JWT secret is not configured.");
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ExamSphere.Api";
@@ -187,43 +189,89 @@ app.MapControllers();
 
 app.Run();
 
+static string? FirstNonEmpty(params string?[] candidates) =>
+    candidates.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+
 static string NormalizePostgresConnectionString(string raw)
 {
-    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
-        && !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    var cleaned = raw.Trim();
+
+    // Handle accidental wrapping quotes or trailing quotes/semicolon from copy-pasted snippets
+    if (cleaned.StartsWith("psql ", StringComparison.OrdinalIgnoreCase))
     {
-        return raw;
+        cleaned = cleaned[5..].Trim();
     }
 
-    var uri = new Uri(raw);
-    var userInfoParts = uri.UserInfo.Split(':', 2);
-    var username = Uri.UnescapeDataString(userInfoParts[0]);
-    var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
+    cleaned = cleaned.Trim().Trim('"', '\'').Trim();
 
-    var csb = new NpgsqlConnectionStringBuilder
+    var uriStart = cleaned.IndexOf("postgresql://", StringComparison.OrdinalIgnoreCase);
+    if (uriStart < 0)
     {
-        Host = uri.Host,
-        Port = uri.Port > 0 ? uri.Port : 5432,
-        Database = uri.AbsolutePath.TrimStart('/'),
-        Username = username,
-        Password = password
-    };
+        uriStart = cleaned.IndexOf("postgres://", StringComparison.OrdinalIgnoreCase);
+    }
 
-    if (!string.IsNullOrWhiteSpace(uri.Query))
+    if (uriStart >= 0)
     {
-        var pairs = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var pair in pairs)
+        var uriPart = cleaned[uriStart..].Trim().TrimEnd('"', '\'', ';', ')');
+        var uri = new Uri(uriPart);
+        var userInfoParts = uri.UserInfo.Split(':', 2);
+        var username = Uri.UnescapeDataString(userInfoParts[0]);
+        var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
+
+        var csb = new NpgsqlConnectionStringBuilder
         {
-            var kv = pair.Split('=', 2);
-            if (kv.Length != 2) continue;
-            var key = Uri.UnescapeDataString(kv[0]).ToLowerInvariant();
-            var value = Uri.UnescapeDataString(kv[1]);
-            if (key == "sslmode" && Enum.TryParse<SslMode>(value, ignoreCase: true, out var sslMode))
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = username,
+            Password = password
+        };
+
+        if (!string.IsNullOrWhiteSpace(uri.Query))
+        {
+            var pairs = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var pair in pairs)
             {
-                csb.SslMode = sslMode;
+                var kv = pair.Split('=', 2);
+                if (kv.Length != 2) continue;
+                var key = Uri.UnescapeDataString(kv[0]).ToLowerInvariant();
+                var value = Uri.UnescapeDataString(kv[1]).Replace("-", string.Empty, StringComparison.Ordinal);
+
+                if (key == "sslmode" && Enum.TryParse<SslMode>(value, ignoreCase: true, out var sslMode))
+                {
+                    csb.SslMode = sslMode;
+                }
+                else if (key == "channel_binding" && Enum.TryParse<ChannelBinding>(value, ignoreCase: true, out var cb))
+                {
+                    csb.ChannelBinding = cb;
+                }
             }
         }
+
+        return csb.ConnectionString;
     }
 
-    return csb.ConnectionString;
+    // Key=Value format: drop any blank segments or non-key=value trailing artifacts (e.g., stray quotes or code tokens)
+    var validPairs = cleaned
+        .Replace("\r", string.Empty, StringComparison.Ordinal)
+        .Replace("\n", ";", StringComparison.Ordinal)
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(seg => seg.Trim().TrimEnd('"', '\''))
+        .Where(seg => seg.Contains('=', StringComparison.Ordinal))
+        .ToList();
+
+    var rebuilt = string.Join(';', validPairs);
+    try
+    {
+        var validated = new NpgsqlConnectionStringBuilder(rebuilt);
+        return validated.ConnectionString;
+    }
+    catch (ArgumentException ex)
+    {
+        var keysOnly = string.Join(", ", validPairs.Select(p => p.Split('=', 2)[0].Trim()));
+        throw new InvalidOperationException(
+            $"Invalid PostgreSQL connection string format ({ex.Message}). Detected keys: [{keysOnly}]. " +
+            "Please paste only the raw Neon connection string (Host=... or postgresql://...) into DATABASE_CONNECTION_STRING.",
+            ex);
+    }
 }
