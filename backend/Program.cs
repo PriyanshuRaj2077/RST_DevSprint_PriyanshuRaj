@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using ExamSphere.Api.BackgroundServices;
 using ExamSphere.Api.Data;
 using ExamSphere.Api.Middleware;
 using ExamSphere.Api.Services;
@@ -29,6 +30,9 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<QuestionService>();
 builder.Services.AddScoped<ExamService>();
+builder.Services.AddScoped<EvaluationService>();
+builder.Services.AddScoped<AttemptService>();
+builder.Services.AddHostedService<ExamAutoFinalizerService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
