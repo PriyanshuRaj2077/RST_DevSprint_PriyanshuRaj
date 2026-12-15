@@ -588,16 +588,15 @@ a {
   gap: 20px;
 }
 
-.brand-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  align-self: flex-start;
-  background-color: var(--color-canvas);
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 600;
+.brand-mark-lg {
+  font-size: 18px;
+  gap: 12px;
+}
+
+.brand-dot-lg {
+  width: 22px;
+  height: 22px;
+  border-width: 2.5px;
 }
 
 .display-hero {

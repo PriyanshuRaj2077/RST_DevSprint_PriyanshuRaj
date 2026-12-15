@@ -49,8 +49,8 @@ export default function LoginPage() {
     <div className="login-shell">
       <div className="login-grid">
         <section className="login-hero">
-          <div className="brand-pill">
-            <span className="brand-dot" aria-hidden="true" />
+          <div className="brand-mark brand-mark-lg">
+            <span className="brand-dot brand-dot-lg" aria-hidden="true" />
             <span>ExamSphere Assessment Platform</span>
           </div>
           <h1 className="display-hero">
