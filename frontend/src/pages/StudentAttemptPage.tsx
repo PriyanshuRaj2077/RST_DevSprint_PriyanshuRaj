@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import apiClient, { extractErrorMessage } from '../api/client';
+import { useCameraMonitor } from '../hooks/useCameraMonitor';
 import { useExamMonitor } from '../hooks/useExamMonitor';
-import type { AttemptState, SubmitAttemptResponse } from '../types';
+import type { AttemptState, MonitoringEventResponse, SubmitAttemptResponse } from '../types';
 
 function formatCountdown(totalSeconds: number): string {
   const safe = Math.max(0, totalSeconds);
@@ -29,24 +30,16 @@ export default function StudentAttemptPage() {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitResponse, setSubmitResponse] = useState<SubmitAttemptResponse | null>(null);
+  const [violationCount, setViolationCount] = useState(0);
 
   const expirySyncTriggeredRef = useRef(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const isInProgress = attempt?.status === 'InProgress' && !submitResponse;
 
-  const {
-    warningMessage,
-    warningCount,
-    dismissWarning,
-    isFullscreen,
-    enterFullscreen,
-  } = useExamMonitor({
-    attemptId,
-    enabled: Boolean(isInProgress),
-  });
-
   const hydrateFromState = useCallback((state: AttemptState) => {
     setAttempt(state);
+    setViolationCount(state.violationCount);
     const map: Record<string, string | null> = {};
     for (const ans of state.savedAnswers) {
       map[ans.questionId] = ans.selectedOptionId;
@@ -69,6 +62,43 @@ export default function StudentAttemptPage() {
     const res = await apiClient.get<AttemptState>(`/api/attempts/${attemptId}/state`);
     hydrateFromState(res.data);
   }, [attemptId, hydrateFromState]);
+
+  const handleSignalRecorded = useCallback(
+    (res: MonitoringEventResponse) => {
+      setViolationCount(res.violationCount);
+      if (res.autoFinalized) {
+        setSaveIndicator('Finalized');
+        setError('Maximum proctoring violation limit reached. Your examination was automatically submitted.');
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
+        void fetchState().catch(() => {});
+      }
+    },
+    [fetchState],
+  );
+
+  const {
+    warningMessage,
+    warningCount,
+    dismissWarning,
+    isFullscreen,
+    enterFullscreen,
+  } = useExamMonitor({
+    attemptId,
+    enabled: Boolean(isInProgress),
+    fullscreenPolicy: attempt?.proctoring.fullscreenPolicy ?? 'WarnOnly',
+    trackTabSwitch: attempt?.proctoring.trackTabSwitch ?? true,
+    blockCopyPaste: attempt?.proctoring.blockCopyPaste ?? true,
+    onSignalRecorded: handleSignalRecorded,
+  });
+
+  const { cameraState, cameraStatusText, lastSummary } = useCameraMonitor({
+    attemptId,
+    enabled: Boolean(isInProgress && attempt?.proctoring.enableCameraMonitoring),
+    videoRef,
+    onSignalRecorded: handleSignalRecorded,
+  });
 
   useEffect(() => {
     if (!attemptId) return;
@@ -190,6 +220,8 @@ export default function StudentAttemptPage() {
   const answeredCount = questions.filter((q) => Boolean(answersMap[q.id])).length;
   const unansweredCount = questions.length - answeredCount;
   const isTimerWarning = remainingSeconds <= 120;
+  const isHardLockBlocked =
+    isInProgress && attempt.proctoring.fullscreenPolicy === 'HardLock' && !isFullscreen;
 
   return (
     <div className="page-shell">
@@ -200,14 +232,17 @@ export default function StudentAttemptPage() {
         </div>
 
         <div className="exam-bar-right">
-          {isInProgress && !isFullscreen && (
+          {isInProgress && attempt.proctoring.fullscreenPolicy !== 'Off' && !isFullscreen && (
             <button type="button" className="btn btn-tertiary btn-sm" onClick={() => void enterFullscreen()}>
               Enter Fullscreen
             </button>
           )}
 
-          <span className={`badge ${warningCount > 0 ? 'badge-warning' : 'badge-neutral'}`}>
-            Signals: {warningCount}
+          <span className={`badge ${violationCount > 0 || warningCount > 0 ? 'badge-warning' : 'badge-neutral'}`}>
+            Violations: {violationCount}
+            {attempt.proctoring.maxViolationsBeforeAutoSubmit
+              ? ` / ${attempt.proctoring.maxViolationsBeforeAutoSubmit}`
+              : ''}
           </span>
 
           <div className={`timer-pill ${isTimerWarning ? 'timer-warning' : ''}`}>
@@ -237,6 +272,22 @@ export default function StudentAttemptPage() {
       )}
 
       {error && <div className="alert alert-error">{error}</div>}
+
+      {isHardLockBlocked && (
+        <div className="card hardlock-banner stack-sm" role="alert">
+          <div className="card-header-row">
+            <div>
+              <h2 className="card-title">Fullscreen Required (HardLock Policy)</h2>
+              <p className="muted-text">
+                This examination requires fullscreen mode before you can view or answer questions.
+              </p>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => void enterFullscreen()}>
+              Re-enter Fullscreen
+            </button>
+          </div>
+        </div>
+      )}
 
       {(submitResponse || attempt.status !== 'InProgress') && (
         <div className="card card-pale stack-md">
@@ -309,7 +360,7 @@ export default function StudentAttemptPage() {
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={!isInProgress}
+                      disabled={!isInProgress || isHardLockBlocked}
                       className={`attempt-option-card ${isSelected ? 'selected' : ''}`}
                       onClick={() => void handleSelectOption(currentQuestion.id, opt.id)}
                     >
@@ -382,6 +433,26 @@ export default function StudentAttemptPage() {
                 <span className="legend-dot palette-unanswered" /> Unanswered
               </span>
             </div>
+
+            {attempt.proctoring.enableCameraMonitoring && (
+              <div className="camera-monitor-box stack-sm">
+                <div className="card-header-row">
+                  <span className="strong-cell">Local AI Camera Monitor</span>
+                  <span className={`badge ${cameraState === 'active' ? 'badge-positive' : 'badge-warning'}`}>
+                    {cameraState}
+                  </span>
+                </div>
+                <video
+                  ref={videoRef}
+                  muted
+                  playsInline
+                  autoPlay
+                  className="camera-preview-video"
+                />
+                <span className="caption">{cameraStatusText}</span>
+                {lastSummary && <span className="caption">Last summary: {lastSummary}</span>}
+              </div>
+            )}
           </aside>
         </div>
       )}

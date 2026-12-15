@@ -32,13 +32,26 @@ export default function StudentExamsPage() {
     };
   }, []);
 
-  const handleStartOrResume = async (examId: string) => {
+  const handleStartOrResume = async (exam: StudentExamListItem) => {
     setError(null);
-    setStartingExamId(examId);
+    setStartingExamId(exam.examId);
 
     try {
-      const res = await apiClient.post<AttemptState>(`/api/attempts/start/${examId}`);
-      await document.documentElement.requestFullscreen().catch(() => {});
+      if (exam.proctoring.requireCameraToStart) {
+        try {
+          const testStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          testStream.getTracks().forEach((t) => t.stop());
+        } catch {
+          setError('Camera permission is required before starting this examination.');
+          setStartingExamId(null);
+          return;
+        }
+      }
+
+      const res = await apiClient.post<AttemptState>(`/api/attempts/start/${exam.examId}`);
+      if (exam.proctoring.fullscreenPolicy !== 'Off') {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
       navigate(`/student/attempt/${res.data.attemptId}`);
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to start examination.'));
@@ -112,13 +125,25 @@ export default function StudentExamsPage() {
                 </div>
               </div>
 
+              <div className="badge-stack">
+                <span className="badge badge-neutral">Proctoring: {exam.proctoring.strictnessLevel}</span>
+                {exam.proctoring.fullscreenPolicy !== 'Off' && (
+                  <span className="badge badge-neutral">Fullscreen: {exam.proctoring.fullscreenPolicy}</span>
+                )}
+                {exam.proctoring.enableCameraMonitoring && (
+                  <span className="badge badge-warning">
+                    {exam.proctoring.requireCameraToStart ? 'Camera Required' : 'Camera Summary Active'}
+                  </span>
+                )}
+              </div>
+
               <div className="student-exam-footer">
                 {exam.windowStatus === 'Active' ? (
                   <button
                     type="button"
                     className="btn btn-primary btn-block"
                     disabled={startingExamId === exam.examId}
-                    onClick={() => void handleStartOrResume(exam.examId)}
+                    onClick={() => void handleStartOrResume(exam)}
                   >
                     {startingExamId === exam.examId
                       ? 'Opening Exam...'

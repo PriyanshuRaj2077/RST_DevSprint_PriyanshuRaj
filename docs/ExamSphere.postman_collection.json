@@ -435,6 +435,21 @@
             },
             "url": "{{baseUrl}}/api/exams/{{examId}}/assign"
           }
+        },
+        {
+          "name": "Configure Exam Proctoring Strictness",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{examinerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"strictnessLevel\": \"Hardest\",\n  \"enableCameraMonitoring\": true,\n  \"requireCameraToStart\": true,\n  \"fullscreenPolicy\": \"HardLock\",\n  \"trackTabSwitch\": true,\n  \"blockCopyPaste\": true,\n  \"maxViolationsBeforeAutoSubmit\": 5\n}"
+            },
+            "url": "{{baseUrl}}/api/exams/{{examId}}/proctoring"
+          }
         }
       ]
     },
@@ -555,11 +570,34 @@
           }
         },
         {
+          "name": "Log Local AI Camera Summary (Student - Plain Text Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"CameraSummary\",\n  \"source\": \"Camera\",\n  \"details\": \"Single face visible in frame (1 detected).\"\n}"
+            },
+            "url": "{{baseUrl}}/api/monitoring/events"
+          }
+        },
+        {
           "name": "Get Exam Monitoring Logs (Admin/Examiner)",
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{examinerToken}}" }],
             "url": "{{baseUrl}}/api/monitoring/exam/{{examId}}"
+          }
+        },
+        {
+          "name": "Get Student Monitoring Timeline (Admin/Examiner)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{examinerToken}}" }],
+            "url": "{{baseUrl}}/api/monitoring/exam/{{examId}}/student/{{studentId}}"
           }
         },
         {

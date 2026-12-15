@@ -39,6 +39,18 @@ public class MonitoringController : ControllerBase
         return Ok(report);
     }
 
+    [HttpGet("exam/{examId:guid}/student/{studentId:guid}")]
+    [Authorize(Roles = "Admin,Examiner")]
+    public async Task<ActionResult<StudentExamMonitoringDetailDto>> GetStudentMonitoring(
+        Guid examId,
+        Guid studentId)
+    {
+        var userId = GetCurrentUserId();
+        var isAdmin = User.IsInRole(nameof(UserRole.Admin));
+        var detail = await _monitoringService.GetStudentMonitoringAsync(examId, studentId, userId, isAdmin);
+        return Ok(detail);
+    }
+
     private Guid GetCurrentUserId()
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);

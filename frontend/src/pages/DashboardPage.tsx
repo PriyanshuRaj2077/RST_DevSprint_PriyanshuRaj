@@ -112,6 +112,14 @@ export default function DashboardPage() {
                 <span className="caption">Context Menu</span>
                 <strong>{summary.activitySummary.totalContextMenus}</strong>
               </div>
+              <div className="signal-pill">
+                <span className="caption">Camera Alerts</span>
+                <strong>{summary.activitySummary.totalCameraAlerts}</strong>
+              </div>
+              <div className="signal-pill">
+                <span className="caption">Camera Heartbeats</span>
+                <strong>{summary.activitySummary.totalCameraSummaries}</strong>
+              </div>
             </div>
           </div>
 

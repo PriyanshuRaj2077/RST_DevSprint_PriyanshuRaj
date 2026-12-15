@@ -75,6 +75,16 @@ public class ExamsController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPatch("{id:guid}/proctoring")]
+    public async Task<ActionResult<ExamSummaryDto>> UpdateProctoring(
+        Guid id,
+        [FromBody] UpdateExamProctoringRequestDto request)
+    {
+        var (userId, isAdmin) = GetCallerContext();
+        var updated = await _examService.UpdateProctoringAsync(id, request, userId, isAdmin);
+        return Ok(updated);
+    }
+
     [HttpPost("{id:guid}/assign")]
     public async Task<ActionResult<AssignStudentsResponseDto>> AssignStudents(
         Guid id,

@@ -33,6 +33,20 @@ public class Examination
 
     public bool ResultsPublished { get; set; }
 
+    public ProctoringStrictnessLevel StrictnessLevel { get; set; } = ProctoringStrictnessLevel.Standard;
+
+    public bool EnableCameraMonitoring { get; set; }
+
+    public bool RequireCameraToStart { get; set; }
+
+    public FullscreenPolicy FullscreenPolicy { get; set; } = FullscreenPolicy.WarnOnly;
+
+    public bool TrackTabSwitch { get; set; } = true;
+
+    public bool BlockCopyPaste { get; set; } = true;
+
+    public int? MaxViolationsBeforeAutoSubmit { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }

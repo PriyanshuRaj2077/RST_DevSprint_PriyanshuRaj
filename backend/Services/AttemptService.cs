@@ -73,7 +73,8 @@ public class AttemptService
                 ServerUtcNow = now,
                 AttemptId = attempt?.Id,
                 AttemptStatus = attempt?.Status.ToString(),
-                WindowStatus = windowStatus
+                WindowStatus = windowStatus,
+                Proctoring = ExamService.MapProctoringConfig(exam)
             });
         }
 
@@ -302,6 +303,7 @@ public class AttemptService
                     .ThenInclude(eq => eq.Question)
                         .ThenInclude(q => q.Options)
             .Include(a => a.Answers)
+            .Include(a => a.ActivityLogs)
             .FirstOrDefaultAsync(a => a.Id == attemptId)
             ?? throw new NotFoundException($"Exam attempt '{attemptId}' was not found.");
 
@@ -321,6 +323,8 @@ public class AttemptService
             EffectiveDeadlineUtc = attempt.ExpiresAt,
             ServerUtcNow = now,
             RemainingSeconds = remainingSeconds,
+            ViolationCount = attempt.ActivityLogs.Count(l => l.IsViolation),
+            Proctoring = ExamService.MapProctoringConfig(attempt.Exam),
             Questions = attempt.Exam.ExamQuestions
                 .OrderBy(eq => eq.OrderIndex)
                 .Select(eq => new QuestionStudentDto

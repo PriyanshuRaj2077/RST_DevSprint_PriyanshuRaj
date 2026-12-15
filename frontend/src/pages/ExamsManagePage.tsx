@@ -4,12 +4,46 @@ import apiClient, { extractErrorMessage } from '../api/client';
 import type {
   AssignStudentsResponse,
   ExamDetail,
+  ExamProctoringConfig,
   ExamSummary,
+  FullscreenPolicy,
+  ProctoringStrictnessLevel,
   QuestionAdmin,
   StudentLookup,
   SubjectResponse,
+  UpdateExamProctoringRequest,
   UpsertExamRequest,
 } from '../types';
+
+const PROCTORING_PRESETS: Record<Exclude<ProctoringStrictnessLevel, 'Custom'>, ExamProctoringConfig> = {
+  Relaxed: {
+    strictnessLevel: 'Relaxed',
+    enableCameraMonitoring: false,
+    requireCameraToStart: false,
+    fullscreenPolicy: 'Off',
+    trackTabSwitch: false,
+    blockCopyPaste: false,
+    maxViolationsBeforeAutoSubmit: null,
+  },
+  Standard: {
+    strictnessLevel: 'Standard',
+    enableCameraMonitoring: false,
+    requireCameraToStart: false,
+    fullscreenPolicy: 'WarnOnly',
+    trackTabSwitch: true,
+    blockCopyPaste: true,
+    maxViolationsBeforeAutoSubmit: null,
+  },
+  Hardest: {
+    strictnessLevel: 'Hardest',
+    enableCameraMonitoring: true,
+    requireCameraToStart: true,
+    fullscreenPolicy: 'HardLock',
+    trackTabSwitch: true,
+    blockCopyPaste: true,
+    maxViolationsBeforeAutoSubmit: 5,
+  },
+};
 
 function toLocalDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -38,6 +72,11 @@ export default function ExamsManagePage() {
   const [allStudents, setAllStudents] = useState<StudentLookup[]>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [assigning, setAssigning] = useState(false);
+
+  const [createProctoring, setCreateProctoring] = useState<ExamProctoringConfig>(PROCTORING_PRESETS.Standard);
+  const [proctoringExam, setProctoringExam] = useState<ExamSummary | null>(null);
+  const [editProctoring, setEditProctoring] = useState<ExamProctoringConfig>(PROCTORING_PRESETS.Standard);
+  const [savingProctoring, setSavingProctoring] = useState(false);
 
   const loadInitialData = useCallback(async () => {
     setLoading(true);
@@ -112,11 +151,21 @@ export default function ExamsManagePage() {
         durationMinutes: durationMinutes.trim() ? Number(durationMinutes) : null,
         passingMarks: Number(passingMarks),
         questionIds: selectedQuestionIds,
+        proctoring: {
+          strictnessLevel: createProctoring.strictnessLevel,
+          enableCameraMonitoring: createProctoring.enableCameraMonitoring,
+          requireCameraToStart: createProctoring.requireCameraToStart,
+          fullscreenPolicy: createProctoring.fullscreenPolicy,
+          trackTabSwitch: createProctoring.trackTabSwitch,
+          blockCopyPaste: createProctoring.blockCopyPaste,
+          maxViolationsBeforeAutoSubmit: createProctoring.maxViolationsBeforeAutoSubmit,
+        },
       };
       await apiClient.post<ExamDetail>('/api/exams', payload);
       setTitle('');
       setDescription('');
       setSelectedQuestionIds([]);
+      setCreateProctoring(PROCTORING_PRESETS.Standard);
       setFeedback('Examination scheduled successfully.');
       await loadInitialData();
     } catch (err) {
@@ -196,6 +245,54 @@ export default function ExamsManagePage() {
     } finally {
       setAssigning(false);
     }
+  };
+
+  const openProctoringModal = (exam: ExamSummary) => {
+    setError(null);
+    setFeedback(null);
+    setProctoringExam(exam);
+    setEditProctoring({ ...exam.proctoring });
+  };
+
+  const handleSaveProctoring = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!proctoringExam) return;
+
+    setSavingProctoring(true);
+    setError(null);
+    setFeedback(null);
+
+    try {
+      const payload: UpdateExamProctoringRequest = {
+        strictnessLevel: editProctoring.strictnessLevel,
+        enableCameraMonitoring: editProctoring.enableCameraMonitoring,
+        requireCameraToStart: editProctoring.requireCameraToStart,
+        fullscreenPolicy: editProctoring.fullscreenPolicy,
+        trackTabSwitch: editProctoring.trackTabSwitch,
+        blockCopyPaste: editProctoring.blockCopyPaste,
+        maxViolationsBeforeAutoSubmit: editProctoring.maxViolationsBeforeAutoSubmit,
+      };
+      const res = await apiClient.patch<ExamSummary>(`/api/exams/${proctoringExam.id}/proctoring`, payload);
+      setExams((prev) => prev.map((ex) => (ex.id === res.data.id ? res.data : ex)));
+      setProctoringExam(null);
+      setFeedback(`Updated proctoring settings for "${res.data.title}".`);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to update proctoring settings.'));
+    } finally {
+      setSavingProctoring(false);
+    }
+  };
+
+  const applyStrictnessPreset = (
+    level: ProctoringStrictnessLevel,
+    setter: (val: ExamProctoringConfig) => void,
+    current: ExamProctoringConfig,
+  ) => {
+    if (level === 'Custom') {
+      setter({ ...current, strictnessLevel: 'Custom' });
+      return;
+    }
+    setter({ ...PROCTORING_PRESETS[level] });
   };
 
   const statusBadgeClass = (status: ExamSummary['status']) => {
@@ -318,6 +415,131 @@ export default function ExamsManagePage() {
           </div>
 
           <div className="form-field">
+            <label>Proctoring Strictness</label>
+            <div className="proctoring-panel">
+              <div className="form-grid-3">
+                <div className="form-field">
+                  <label htmlFor="create-strictness">Strictness Preset</label>
+                  <select
+                    id="create-strictness"
+                    className="text-input"
+                    value={createProctoring.strictnessLevel}
+                    onChange={(e) =>
+                      applyStrictnessPreset(
+                        e.target.value as ProctoringStrictnessLevel,
+                        setCreateProctoring,
+                        createProctoring,
+                      )
+                    }
+                  >
+                    <option value="Relaxed">Relaxed</option>
+                    <option value="Standard">Standard</option>
+                    <option value="Hardest">Hardest (Camera + HardLock)</option>
+                    <option value="Custom">Custom</option>
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="create-fs-policy">Fullscreen Policy</label>
+                  <select
+                    id="create-fs-policy"
+                    className="text-input"
+                    value={createProctoring.fullscreenPolicy}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        fullscreenPolicy: e.target.value as FullscreenPolicy,
+                      }))
+                    }
+                  >
+                    <option value="Off">Off</option>
+                    <option value="WarnOnly">WarnOnly</option>
+                    <option value="HardLock">HardLock</option>
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="create-max-violations">Max Violations Auto-Submit</label>
+                  <input
+                    id="create-max-violations"
+                    type="number"
+                    min={1}
+                    className="text-input"
+                    placeholder="No limit"
+                    value={createProctoring.maxViolationsBeforeAutoSubmit ?? ''}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        maxViolationsBeforeAutoSubmit: e.target.value ? Number(e.target.value) : null,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="proctoring-toggles-row">
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={createProctoring.trackTabSwitch}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        trackTabSwitch: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Track Tab Switch</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={createProctoring.blockCopyPaste}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        blockCopyPaste: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Block Copy/Paste</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={createProctoring.enableCameraMonitoring}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        enableCameraMonitoring: e.target.checked,
+                        requireCameraToStart: e.target.checked ? prev.requireCameraToStart : false,
+                      }))
+                    }
+                  />
+                  <span>Local AI Camera Summary</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    disabled={!createProctoring.enableCameraMonitoring}
+                    checked={createProctoring.requireCameraToStart}
+                    onChange={(e) =>
+                      setCreateProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        requireCameraToStart: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Require Camera to Start</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-field">
             <label>
               Attach Subject Questions ({selectedQuestionIds.length} selected · Total Marks: {selectedTotalMarks})
             </label>
@@ -394,6 +616,10 @@ export default function ExamsManagePage() {
                         <span className={`badge ${exam.resultsPublished ? 'badge-positive' : 'badge-neutral'}`}>
                           {exam.resultsPublished ? 'Results Live' : 'Results Hidden'}
                         </span>
+                        <span className="badge badge-neutral">
+                          {exam.proctoring.strictnessLevel}
+                          {exam.proctoring.enableCameraMonitoring ? ' · Cam' : ''}
+                        </span>
                       </div>
                     </td>
                     <td>
@@ -417,6 +643,13 @@ export default function ExamsManagePage() {
                       <button
                         type="button"
                         className="btn btn-tertiary btn-sm"
+                        onClick={() => openProctoringModal(exam)}
+                      >
+                        Proctoring
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-tertiary btn-sm"
                         onClick={() => void openAssignModal(exam)}
                       >
                         Assign Students
@@ -432,6 +665,157 @@ export default function ExamsManagePage() {
           </div>
         )}
       </div>
+
+      {proctoringExam && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="proctoring-modal-title">
+          <div className="card modal-card stack-sm">
+            <div className="card-header-row">
+              <h2 id="proctoring-modal-title" className="card-title">
+                Proctoring · {proctoringExam.title}
+              </h2>
+              <button
+                type="button"
+                className="btn btn-tertiary btn-sm"
+                onClick={() => setProctoringExam(null)}
+              >
+                Close
+              </button>
+            </div>
+            <form onSubmit={handleSaveProctoring} className="stack-md">
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <label htmlFor="edit-strictness">Strictness Level</label>
+                  <select
+                    id="edit-strictness"
+                    className="text-input"
+                    value={editProctoring.strictnessLevel}
+                    onChange={(e) =>
+                      applyStrictnessPreset(
+                        e.target.value as ProctoringStrictnessLevel,
+                        setEditProctoring,
+                        editProctoring,
+                      )
+                    }
+                  >
+                    <option value="Relaxed">Relaxed</option>
+                    <option value="Standard">Standard</option>
+                    <option value="Hardest">Hardest</option>
+                    <option value="Custom">Custom</option>
+                  </select>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="edit-fs-policy">Fullscreen Policy</label>
+                  <select
+                    id="edit-fs-policy"
+                    className="text-input"
+                    value={editProctoring.fullscreenPolicy}
+                    onChange={(e) =>
+                      setEditProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        fullscreenPolicy: e.target.value as FullscreenPolicy,
+                      }))
+                    }
+                  >
+                    <option value="Off">Off</option>
+                    <option value="WarnOnly">WarnOnly</option>
+                    <option value="HardLock">HardLock</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="edit-max-violations">Max Violations Before Auto-Submit</label>
+                <input
+                  id="edit-max-violations"
+                  type="number"
+                  min={1}
+                  className="text-input"
+                  placeholder="Leave blank for no violation limit"
+                  value={editProctoring.maxViolationsBeforeAutoSubmit ?? ''}
+                  onChange={(e) =>
+                    setEditProctoring((prev) => ({
+                      ...prev,
+                      strictnessLevel: 'Custom',
+                      maxViolationsBeforeAutoSubmit: e.target.value ? Number(e.target.value) : null,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="stack-sm">
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={editProctoring.trackTabSwitch}
+                    onChange={(e) =>
+                      setEditProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        trackTabSwitch: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Track Tab Switch &amp; Window Blur</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={editProctoring.blockCopyPaste}
+                    onChange={(e) =>
+                      setEditProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        blockCopyPaste: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Block Copy/Paste &amp; Context Menu</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={editProctoring.enableCameraMonitoring}
+                    onChange={(e) =>
+                      setEditProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        enableCameraMonitoring: e.target.checked,
+                        requireCameraToStart: e.target.checked ? prev.requireCameraToStart : false,
+                      }))
+                    }
+                  />
+                  <span>Enable Local AI Camera Monitoring (plain-text summaries only)</span>
+                </label>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    disabled={!editProctoring.enableCameraMonitoring}
+                    checked={editProctoring.requireCameraToStart}
+                    onChange={(e) =>
+                      setEditProctoring((prev) => ({
+                        ...prev,
+                        strictnessLevel: 'Custom',
+                        requireCameraToStart: e.target.checked,
+                      }))
+                    }
+                  />
+                  <span>Require Camera Permission Before Starting</span>
+                </label>
+              </div>
+
+              <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => setProctoringExam(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingProctoring}>
+                  {savingProctoring ? 'Saving...' : 'Save Proctoring'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {assignExam && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="assign-modal-title">

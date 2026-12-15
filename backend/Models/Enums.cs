@@ -22,6 +22,21 @@ public enum AttemptStatus
     Evaluated
 }
 
+public enum ProctoringStrictnessLevel
+{
+    Relaxed,
+    Standard,
+    Hardest,
+    Custom
+}
+
+public enum FullscreenPolicy
+{
+    Off,
+    WarnOnly,
+    HardLock
+}
+
 public enum ActivityEventType
 {
     ExamStarted,
@@ -34,5 +49,10 @@ public enum ActivityEventType
     WindowBlur,
     FullscreenExit,
     CopyPaste,
-    ContextMenu
+    ContextMenu,
+    CameraNoFace,
+    CameraMultipleFaces,
+    CameraObstructed,
+    CameraDisconnected,
+    CameraSummary
 }

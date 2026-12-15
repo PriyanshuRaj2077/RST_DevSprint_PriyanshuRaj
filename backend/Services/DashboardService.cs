@@ -122,7 +122,9 @@ public class DashboardService
                 TotalWindowBlurs = activityRows.Count(l => l.EventType is ActivityEventType.WindowBlur or ActivityEventType.WindowBlurred),
                 TotalFullscreenExits = activityRows.Count(l => l.EventType == ActivityEventType.FullscreenExit),
                 TotalCopyPastes = activityRows.Count(l => l.EventType == ActivityEventType.CopyPaste),
-                TotalContextMenus = activityRows.Count(l => l.EventType == ActivityEventType.ContextMenu)
+                TotalContextMenus = activityRows.Count(l => l.EventType == ActivityEventType.ContextMenu),
+                TotalCameraAlerts = activityRows.Count(l => l.EventType is ActivityEventType.CameraNoFace or ActivityEventType.CameraMultipleFaces or ActivityEventType.CameraObstructed or ActivityEventType.CameraDisconnected),
+                TotalCameraSummaries = activityRows.Count(l => l.EventType == ActivityEventType.CameraSummary)
             }
         };
     }

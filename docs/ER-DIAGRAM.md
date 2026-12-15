@@ -85,6 +85,13 @@ erDiagram
         integer PassingMarks
         boolean IsPublished
         boolean ResultsPublished
+        varchar_32 StrictnessLevel
+        boolean EnableCameraMonitoring
+        boolean RequireCameraToStart
+        varchar_32 FullscreenPolicy
+        boolean TrackTabSwitch
+        boolean BlockCopyPaste
+        integer MaxViolationsBeforeAutoSubmit
         timestamptz CreatedAt
         timestamptz UpdatedAt
     }
@@ -143,6 +150,8 @@ erDiagram
         uuid AttemptId FK
         uuid StudentId FK
         varchar_32 EventType
+        varchar_32 Source
+        boolean IsViolation
         varchar_1000 Details
         timestamptz OccurredAt
     }

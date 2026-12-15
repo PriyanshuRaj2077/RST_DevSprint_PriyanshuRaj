@@ -14,6 +14,12 @@ public class ExamActivityLog
 
     public ActivityEventType EventType { get; set; }
 
+    [Required]
+    [MaxLength(32)]
+    public string Source { get; set; } = "Browser";
+
+    public bool IsViolation { get; set; } = true;
+
     [MaxLength(1000)]
     public string? Details { get; set; }
 

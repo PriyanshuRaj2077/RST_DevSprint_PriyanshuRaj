@@ -40,8 +40,20 @@ namespace ExamSphere.Api.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<bool>("IsViolation")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Browser");
 
                     b.Property<Guid>("StudentId")
                         .HasColumnType("uuid");
@@ -200,6 +212,11 @@ namespace ExamSphere.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("BlockCopyPaste")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -213,20 +230,47 @@ namespace ExamSphere.Api.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("EnableCameraMonitoring")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime>("EndTimeUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FullscreenPolicy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("WarnOnly");
 
                     b.Property<bool>("IsPublished")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("MaxViolationsBeforeAutoSubmit")
+                        .HasColumnType("integer");
+
                     b.Property<int>("PassingMarks")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("RequireCameraToStart")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("ResultsPublished")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime>("StartTimeUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StrictnessLevel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Standard");
 
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid");
@@ -238,6 +282,11 @@ namespace ExamSphere.Api.Migrations
 
                     b.Property<int>("TotalMarks")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("TrackTabSwitch")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

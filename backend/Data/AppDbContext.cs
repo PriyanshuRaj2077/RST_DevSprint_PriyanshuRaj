@@ -70,6 +70,20 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Examination>(entity =>
         {
             entity.HasKey(e => e.Id);
+            entity.Property(e => e.StrictnessLevel)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .HasDefaultValue(ProctoringStrictnessLevel.Standard)
+                .ValueGeneratedNever();
+            entity.Property(e => e.FullscreenPolicy)
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .HasDefaultValue(FullscreenPolicy.WarnOnly)
+                .ValueGeneratedNever();
+            entity.Property(e => e.EnableCameraMonitoring).HasDefaultValue(false).ValueGeneratedNever();
+            entity.Property(e => e.RequireCameraToStart).HasDefaultValue(false).ValueGeneratedNever();
+            entity.Property(e => e.TrackTabSwitch).HasDefaultValue(true).ValueGeneratedNever();
+            entity.Property(e => e.BlockCopyPaste).HasDefaultValue(true).ValueGeneratedNever();
             entity.HasOne(e => e.Subject)
                 .WithMany(s => s.Examinations)
                 .HasForeignKey(e => e.SubjectId)
@@ -181,6 +195,8 @@ public class AppDbContext : DbContext
         {
             entity.HasKey(l => l.Id);
             entity.Property(l => l.EventType).HasConversion<string>().HasMaxLength(32);
+            entity.Property(l => l.Source).HasMaxLength(32).HasDefaultValue("Browser").ValueGeneratedNever();
+            entity.Property(l => l.IsViolation).HasDefaultValue(true).ValueGeneratedNever();
 
             entity.HasOne(l => l.Attempt)
                 .WithMany(a => a.ActivityLogs)

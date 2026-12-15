@@ -86,6 +86,7 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 | `PUT` | `/api/exams/{id}` | `Admin,Examiner` | Update exam schedule and attached questions |
 | `PATCH` | `/api/exams/{id}/publish` | `Admin,Examiner` | Toggle `isPublished` (`400` if 0 questions attached) |
 | `PATCH` | `/api/exams/{id}/publish-results` | `Admin,Examiner` | Toggle `resultsPublished` |
+| `PATCH` | `/api/exams/{id}/proctoring` | `Admin,Examiner` | Configure strictness preset (`Relaxed`, `Standard`, `Hardest`, `Custom`), camera flags, fullscreen policy, and `maxViolationsBeforeAutoSubmit` |
 | `POST` | `/api/exams/{id}/assign` | `Admin,Examiner` | Idempotently assign active students (`{ "studentIds": [...] }`) |
 
 ### Student Exams & Attempts (`/api/student/exams`, `/api/attempts`)
@@ -102,8 +103,9 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 |---|---|---|---|
 | `GET` | `/api/results/my` | `Student` | Return current student's published exam results |
 | `GET` | `/api/results/exam/{examId}` | `Admin,Examiner` | Exam pass/fail summary and per-student result rows |
-| `POST` | `/api/monitoring/events` | `Student` | Log browser event (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`) |
+| `POST` | `/api/monitoring/events` | `Student` | Log browser/camera event (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary`; plain-text summaries only, max 500 chars for camera) |
 | `GET` | `/api/monitoring/exam/{examId}` | `Admin,Examiner` | Best-effort monitoring summary per student and chronological log |
+| `GET` | `/api/monitoring/exam/{examId}/student/{studentId}` | `Admin,Examiner` | Per-student attempt monitoring summary and chronological timeline |
 | `GET` | `/api/dashboard/summary` | `Admin,Examiner` | Live PostgreSQL metrics, exam participation, and activity totals |
 
 ---

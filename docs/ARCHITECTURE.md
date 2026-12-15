@@ -60,8 +60,10 @@ Expired attempts are finalized through two complementary layers calling `Evaluat
 
 ---
 
-## 5. Best-Effort Browser Monitoring Design
+## 5. Best-Effort Browser & Local Camera Monitoring Design
 
-- `useExamMonitor` attaches listeners while `attempt.status === "InProgress"` for `visibilitychange` (`TabSwitch`), `window.blur` (`WindowBlur`), `fullscreenchange` (`FullscreenExit`), `copy`/`paste` (`CopyPaste`), and `contextmenu` (`ContextMenu`) with a `1500ms` per-event cooldown.
-- The server stamps `OccurredAt = DateTime.UtcNow` and ignores any client-supplied timestamp.
-- **Explicit Disclaimer:** Browser monitoring relies on standard Web APIs and is **best-effort only** — surfaced in both API responses (`ExamMonitoringReportDto.disclaimer`) and the Examiner review UI as review signals rather than cryptographic proof of misconduct.
+- `useExamMonitor` attaches listeners while `attempt.status === "InProgress"` based on the exam's proctoring configuration (`StrictnessLevel`: `Relaxed|Standard|Hardest|Custom`, `FullscreenPolicy`: `Off|WarnOnly|HardLock`, `TrackTabSwitch`, `BlockCopyPaste`, `MaxViolationsBeforeAutoSubmit`).
+- `useCameraMonitor` runs `@mediapipe/tasks-vision` (BlazeFace local face detector) completely in the student's browser when `EnableCameraMonitoring == true`.
+- **Zero-Media Privacy Rule:** Video frames and base64 image payloads are **never** uploaded or stored. Only plain-text summaries (`<= 500` chars) with `Source = "Camera"` and `IsViolation` (`false` for `CameraSummary` heartbeats, `true` for camera alerts) are saved to `ExamActivityLogs`.
+- The server stamps `OccurredAt = DateTime.UtcNow`, rejects any `data:image/`, `data:video/`, or `;base64,` payload with `400 Bad Request`, and auto-finalizes attempts via `EvaluationService.FinalizeAndEvaluateAsync` if `MaxViolationsBeforeAutoSubmit` is reached.
+- **Explicit Disclaimer:** Browser and camera monitoring relies on standard Web APIs and is **best-effort only** — surfaced in API responses and the Examiner review UI as review signals rather than cryptographic proof of misconduct.

@@ -23,6 +23,8 @@ public class DashboardActivitySummaryDto
     public int TotalFullscreenExits { get; set; }
     public int TotalCopyPastes { get; set; }
     public int TotalContextMenus { get; set; }
+    public int TotalCameraAlerts { get; set; }
+    public int TotalCameraSummaries { get; set; }
 }
 
 public class DashboardSummaryDto

@@ -58,6 +58,8 @@ public class ExamService
             request.PassingMarks,
             request.QuestionIds);
 
+        var proctoring = ResolveProctoringSettings(request.Proctoring);
+
         var examId = Guid.NewGuid();
         var exam = new Examination
         {
@@ -73,6 +75,13 @@ public class ExamService
             PassingMarks = validated.PassingMarks,
             IsPublished = false,
             ResultsPublished = false,
+            StrictnessLevel = proctoring.StrictnessLevel,
+            EnableCameraMonitoring = proctoring.EnableCameraMonitoring,
+            RequireCameraToStart = proctoring.RequireCameraToStart,
+            FullscreenPolicy = proctoring.FullscreenPolicy,
+            TrackTabSwitch = proctoring.TrackTabSwitch,
+            BlockCopyPaste = proctoring.BlockCopyPaste,
+            MaxViolationsBeforeAutoSubmit = proctoring.MaxViolationsBeforeAutoSubmit,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -122,6 +131,17 @@ public class ExamService
         exam.DurationMinutes = validated.DurationMinutes;
         exam.TotalMarks = validated.TotalMarks;
         exam.PassingMarks = validated.PassingMarks;
+        if (request.Proctoring is not null)
+        {
+            var proctoring = ResolveProctoringSettings(request.Proctoring);
+            exam.StrictnessLevel = proctoring.StrictnessLevel;
+            exam.EnableCameraMonitoring = proctoring.EnableCameraMonitoring;
+            exam.RequireCameraToStart = proctoring.RequireCameraToStart;
+            exam.FullscreenPolicy = proctoring.FullscreenPolicy;
+            exam.TrackTabSwitch = proctoring.TrackTabSwitch;
+            exam.BlockCopyPaste = proctoring.BlockCopyPaste;
+            exam.MaxViolationsBeforeAutoSubmit = proctoring.MaxViolationsBeforeAutoSubmit;
+        }
         exam.UpdatedAt = DateTime.UtcNow;
 
         _db.ExamQuestions.RemoveRange(exam.ExamQuestions);
@@ -178,6 +198,36 @@ public class ExamService
 
         exam.ResultsPublished = !exam.ResultsPublished;
         exam.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return MapToSummaryDto(exam, DateTime.UtcNow);
+    }
+
+    public async Task<ExamSummaryDto> UpdateProctoringAsync(
+        Guid id,
+        UpdateExamProctoringRequestDto request,
+        Guid currentUserId,
+        bool isAdmin)
+    {
+        var exam = await _db.Examinations
+            .Include(e => e.Subject)
+            .Include(e => e.ExamQuestions)
+            .Include(e => e.Assignments)
+            .FirstOrDefaultAsync(e => e.Id == id)
+            ?? throw new NotFoundException($"Examination '{id}' was not found.");
+
+        EnsureExamAccess(exam, currentUserId, isAdmin);
+
+        var proctoring = ResolveProctoringSettings(request);
+        exam.StrictnessLevel = proctoring.StrictnessLevel;
+        exam.EnableCameraMonitoring = proctoring.EnableCameraMonitoring;
+        exam.RequireCameraToStart = proctoring.RequireCameraToStart;
+        exam.FullscreenPolicy = proctoring.FullscreenPolicy;
+        exam.TrackTabSwitch = proctoring.TrackTabSwitch;
+        exam.BlockCopyPaste = proctoring.BlockCopyPaste;
+        exam.MaxViolationsBeforeAutoSubmit = proctoring.MaxViolationsBeforeAutoSubmit;
+        exam.UpdatedAt = DateTime.UtcNow;
+
         await _db.SaveChangesAsync();
 
         return MapToSummaryDto(exam, DateTime.UtcNow);
@@ -383,6 +433,85 @@ public class ExamService
         return nowUtc <= endUtc ? "Active" : "Completed";
     }
 
+    public static ExamProctoringConfigDto MapProctoringConfig(Examination exam) => new()
+    {
+        StrictnessLevel = exam.StrictnessLevel.ToString(),
+        EnableCameraMonitoring = exam.EnableCameraMonitoring,
+        RequireCameraToStart = exam.RequireCameraToStart,
+        FullscreenPolicy = exam.FullscreenPolicy.ToString(),
+        TrackTabSwitch = exam.TrackTabSwitch,
+        BlockCopyPaste = exam.BlockCopyPaste,
+        MaxViolationsBeforeAutoSubmit = exam.MaxViolationsBeforeAutoSubmit
+    };
+
+    private static ResolvedProctoringSettings ResolveProctoringSettings(UpdateExamProctoringRequestDto? input)
+    {
+        if (input is null)
+        {
+            return new ResolvedProctoringSettings(
+                ProctoringStrictnessLevel.Standard,
+                false,
+                false,
+                FullscreenPolicy.WarnOnly,
+                true,
+                true,
+                null);
+        }
+
+        if (string.IsNullOrWhiteSpace(input.StrictnessLevel)
+            || int.TryParse(input.StrictnessLevel.Trim(), out _)
+            || !Enum.TryParse<ProctoringStrictnessLevel>(input.StrictnessLevel.Trim(), ignoreCase: true, out var strictness)
+            || !Enum.IsDefined(strictness))
+        {
+            throw new BadRequestException("StrictnessLevel must be one of: Relaxed, Standard, Hardest, Custom.");
+        }
+
+        var (defEnableCam, defRequireCam, defFsPolicy, defTabSwitch, defCopyPaste, defMaxViolations) = strictness switch
+        {
+            ProctoringStrictnessLevel.Relaxed => (false, false, FullscreenPolicy.Off, false, false, (int?)null),
+            ProctoringStrictnessLevel.Hardest => (true, true, FullscreenPolicy.HardLock, true, true, (int?)5),
+            _ => (false, false, FullscreenPolicy.WarnOnly, true, true, (int?)null)
+        };
+
+        FullscreenPolicy fsPolicy = defFsPolicy;
+        if (!string.IsNullOrWhiteSpace(input.FullscreenPolicy))
+        {
+            if (int.TryParse(input.FullscreenPolicy.Trim(), out _)
+                || !Enum.TryParse<FullscreenPolicy>(input.FullscreenPolicy.Trim(), ignoreCase: true, out fsPolicy)
+                || !Enum.IsDefined(fsPolicy))
+            {
+                throw new BadRequestException("FullscreenPolicy must be one of: Off, WarnOnly, HardLock.");
+            }
+        }
+
+        var enableCamera = input.EnableCameraMonitoring ?? defEnableCam;
+        var requireCamera = input.RequireCameraToStart ?? defRequireCam;
+        var trackTabSwitch = input.TrackTabSwitch ?? defTabSwitch;
+        var blockCopyPaste = input.BlockCopyPaste ?? defCopyPaste;
+        var maxViolations = strictness == ProctoringStrictnessLevel.Custom || input.MaxViolationsBeforeAutoSubmit.HasValue
+            ? input.MaxViolationsBeforeAutoSubmit
+            : defMaxViolations;
+
+        if (requireCamera && !enableCamera)
+        {
+            throw new BadRequestException("RequireCameraToStart cannot be enabled when EnableCameraMonitoring is false.");
+        }
+
+        if (maxViolations.HasValue && maxViolations.Value <= 0)
+        {
+            throw new BadRequestException("MaxViolationsBeforeAutoSubmit must be greater than 0 when set.");
+        }
+
+        return new ResolvedProctoringSettings(
+            strictness,
+            enableCamera,
+            requireCamera,
+            fsPolicy,
+            trackTabSwitch,
+            blockCopyPaste,
+            maxViolations);
+    }
+
     private static ExamSummaryDto MapToSummaryDto(Examination exam, DateTime nowUtc) => new()
     {
         Id = exam.Id,
@@ -401,6 +530,7 @@ public class ExamService
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),
+        Proctoring = MapProctoringConfig(exam),
         CreatedAt = exam.CreatedAt,
         UpdatedAt = exam.UpdatedAt
     };
@@ -423,6 +553,7 @@ public class ExamService
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),
+        Proctoring = MapProctoringConfig(exam),
         CreatedAt = exam.CreatedAt,
         UpdatedAt = exam.UpdatedAt,
         Questions = exam.ExamQuestions
@@ -440,6 +571,15 @@ public class ExamService
             })
             .ToList()
     };
+
+    private sealed record ResolvedProctoringSettings(
+        ProctoringStrictnessLevel StrictnessLevel,
+        bool EnableCameraMonitoring,
+        bool RequireCameraToStart,
+        FullscreenPolicy FullscreenPolicy,
+        bool TrackTabSwitch,
+        bool BlockCopyPaste,
+        int? MaxViolationsBeforeAutoSubmit);
 
     private sealed record ValidatedExamInput(
         string Title,

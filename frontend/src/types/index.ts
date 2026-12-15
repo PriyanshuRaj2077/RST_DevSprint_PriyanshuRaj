@@ -1,6 +1,28 @@
 export type UserRole = 'Admin' | 'Examiner' | 'Student';
 export type DifficultyLevel = 'Easy' | 'Medium' | 'Hard';
 export type AttemptStatus = 'InProgress' | 'Submitted' | 'TimedOut' | 'Evaluated';
+export type ProctoringStrictnessLevel = 'Relaxed' | 'Standard' | 'Hardest' | 'Custom';
+export type FullscreenPolicy = 'Off' | 'WarnOnly' | 'HardLock';
+
+export interface ExamProctoringConfig {
+  strictnessLevel: ProctoringStrictnessLevel;
+  enableCameraMonitoring: boolean;
+  requireCameraToStart: boolean;
+  fullscreenPolicy: FullscreenPolicy;
+  trackTabSwitch: boolean;
+  blockCopyPaste: boolean;
+  maxViolationsBeforeAutoSubmit: number | null;
+}
+
+export interface UpdateExamProctoringRequest {
+  strictnessLevel: ProctoringStrictnessLevel;
+  enableCameraMonitoring?: boolean;
+  requireCameraToStart?: boolean;
+  fullscreenPolicy?: FullscreenPolicy;
+  trackTabSwitch?: boolean;
+  blockCopyPaste?: boolean;
+  maxViolationsBeforeAutoSubmit?: number | null;
+}
 
 export interface AuthUser {
   id: string;
@@ -122,6 +144,7 @@ export interface ExamSummary {
   questionCount: number;
   assignedStudentCount: number;
   status: 'Upcoming' | 'Active' | 'Completed';
+  proctoring: ExamProctoringConfig;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -147,6 +170,7 @@ export interface UpsertExamRequest {
   durationMinutes: number | null;
   passingMarks: number;
   questionIds: string[];
+  proctoring?: UpdateExamProctoringRequest;
 }
 
 export interface StudentLookup {
@@ -203,6 +227,20 @@ export interface StudentMyResult {
   evaluatedAtUtc: string;
 }
 
+export interface MonitoringEventResponse {
+  id: string;
+  attemptId: string;
+  studentId: string;
+  eventType: string;
+  source: 'Browser' | 'Camera';
+  isViolation: boolean;
+  details: string | null;
+  occurredAtUtc: string;
+  violationCount: number;
+  maxViolationsBeforeAutoSubmit: number | null;
+  autoFinalized: boolean;
+}
+
 export interface StudentMonitoringSummary {
   studentId: string;
   studentName: string;
@@ -213,6 +251,12 @@ export interface StudentMonitoringSummary {
   fullscreenExitCount: number;
   copyPasteCount: number;
   contextMenuCount: number;
+  cameraNoFaceCount: number;
+  cameraMultipleFacesCount: number;
+  cameraObstructedCount: number;
+  cameraDisconnectedCount: number;
+  cameraSummaryCount: number;
+  violationCount: number;
   totalEvents: number;
 }
 
@@ -223,6 +267,8 @@ export interface MonitoringLogItem {
   studentName: string;
   email: string;
   eventType: string;
+  source: 'Browser' | 'Camera';
+  isViolation: boolean;
   occurredAtUtc: string;
   details: string | null;
 }
@@ -230,6 +276,16 @@ export interface MonitoringLogItem {
 export interface ExamMonitoringReport {
   disclaimer: string;
   studentSummaries: StudentMonitoringSummary[];
+  logs: MonitoringLogItem[];
+}
+
+export interface StudentExamMonitoringDetail {
+  disclaimer: string;
+  examId: string;
+  examTitle: string;
+  attemptId: string;
+  attemptStatus: AttemptStatus;
+  summary: StudentMonitoringSummary;
   logs: MonitoringLogItem[];
 }
 
@@ -254,6 +310,8 @@ export interface DashboardActivitySummary {
   totalFullscreenExits: number;
   totalCopyPastes: number;
   totalContextMenus: number;
+  totalCameraAlerts: number;
+  totalCameraSummaries: number;
 }
 
 export interface DashboardSummary {
@@ -281,6 +339,7 @@ export interface StudentExamListItem {
   attemptId: string | null;
   attemptStatus: AttemptStatus | null;
   windowStatus: 'Completed' | 'Active' | 'Upcoming' | 'Missed';
+  proctoring: ExamProctoringConfig;
 }
 
 export interface SavedAnswer {
@@ -298,6 +357,8 @@ export interface AttemptState {
   effectiveDeadlineUtc: string;
   serverUtcNow: string;
   remainingSeconds: number;
+  violationCount: number;
+  proctoring: ExamProctoringConfig;
   questions: QuestionStudent[];
   savedAnswers: SavedAnswer[];
 }
