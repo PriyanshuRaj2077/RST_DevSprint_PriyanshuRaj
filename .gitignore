@@ -1,3 +1,16 @@
 .agents/
 skills-lock.json
 DESIGN.md
+GEMINI.md
+gemini.md
+
+bin/
+obj/
+.vs/
+node_modules/
+frontend/dist/
+.env
+backend/.env
+frontend/.env
+backend/appsettings.Development.json
+PHASE_*.md

@@ -1,0 +1,11 @@
+@ExamSphere.Api_HostAddress = http://localhost:5021
+
+GET {{ExamSphere.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{ExamSphere.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
