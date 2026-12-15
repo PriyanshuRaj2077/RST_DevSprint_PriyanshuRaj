@@ -54,12 +54,15 @@ Seeded automatically on startup by [`DbSeeder.cs`](backend/Data/DbSeeder.cs):
 ## 4. Installation Steps
 
 ### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (`global.json` pins `10.0.405`)
-- EF Core CLI: `dotnet tool install --global dotnet-ef --version 10.0.0`
-- [PostgreSQL 18](https://www.postgresql.org/) running locally on `localhost:5432`
-- [Node.js 22+](https://nodejs.org/) & `npm`
+- [.NET 10 SDK](https://dotnet.microsoft.com/) (`10.0.405` or newer; [`global.json`](global.json) uses `latestFeature` roll-forward — if you have an earlier `.NET 10.0.x` SDK installed, update `version` in `global.json` to match `dotnet --version`)
+- [PostgreSQL](https://www.postgresql.org/) `14+` (tested on PostgreSQL 18) running locally on `localhost:5432`
+- [Node.js](https://nodejs.org/) `20+` (or `22+`) & `npm`
+- *(Optional)* EF Core CLI if you want to run migrations manually:
+  ```bash
+  dotnet tool install --global dotnet-ef --version 10.0.0
+  ```
 
-### Step-by-Step Setup
+### Step-by-Step Local Setup
 
 1. **Clone the repository:**
    ```bash
@@ -67,33 +70,69 @@ Seeded automatically on startup by [`DbSeeder.cs`](backend/Data/DbSeeder.cs):
    cd RST_DevSprint_PriyanshuRaj
    ```
 
-2. **Create the local PostgreSQL database:**
+2. **Create the local PostgreSQL database (`examsphere`):**
    ```bash
    psql -h localhost -p 5432 -U postgres -c "CREATE DATABASE examsphere;"
    ```
+   *(Or create an empty database named `examsphere` using pgAdmin.)*
 
-3. **Configure environment variables / development settings:**
-   - Copy [`backend-env-example.env`](backend-env-example.env) (or [`backend/.env.example`](backend/.env.example)) and [`frontend-env-example.env`](frontend-env-example.env) (or [`frontend/.env.example`](frontend/.env.example)).
-   - Create `backend/appsettings.Development.json` (gitignored) with your PostgreSQL connection string and a 32+ character `Jwt:Secret`, or export `DATABASE_CONNECTION_STRING` and `JWT_SECRET`.
+3. **Configure the backend (choose Option A or Option B):**
+   > **Note:** ASP.NET Core does **not** auto-load `.env` files. Use `backend/appsettings.Development.json` (recommended) or export shell environment variables matching [`backend-env-example.env`](backend-env-example.env) / [`backend/.env.example`](backend/.env.example).
 
-4. **Apply EF Core migrations and run the backend:**
+   - **Option A — `backend/appsettings.Development.json` (Recommended, gitignored):**
+     Create `backend/appsettings.Development.json` and replace `<YOUR_POSTGRES_PASSWORD>` with your local PostgreSQL password:
+     ```json
+     {
+       "ConnectionStrings": {
+         "DefaultConnection": "Host=localhost;Port=5432;Database=examsphere;Username=postgres;Password=<YOUR_POSTGRES_PASSWORD>"
+       },
+       "Jwt": {
+         "Secret": "replace-with-a-local-dev-jwt-secret-at-least-32-chars",
+         "Issuer": "ExamSphere.Api",
+         "Audience": "ExamSphere.Client",
+         "ExpirationMinutes": 120
+       }
+     }
+     ```
+   - **Option B — Shell environment variables:**
+     ```powershell
+     # PowerShell
+     $env:DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=examsphere;Username=postgres;Password=<YOUR_POSTGRES_PASSWORD>"
+     $env:JWT_SECRET="replace-with-a-local-dev-jwt-secret-at-least-32-chars"
+     ```
+     ```bash
+     # Bash / macOS / Linux
+     export DATABASE_CONNECTION_STRING="Host=localhost;Port=5432;Database=examsphere;Username=postgres;Password=<YOUR_POSTGRES_PASSWORD>"
+     export JWT_SECRET="replace-with-a-local-dev-jwt-secret-at-least-32-chars"
+     ```
+
+4. **Configure the frontend (optional for default localhost):**
+   - By default, the frontend connects to `http://localhost:5000`.
+   - If you want to customize the API URL, copy [`frontend/.env.example`](frontend/.env.example) (or [`frontend-env-example.env`](frontend-env-example.env)) to `frontend/.env`:
+     ```env
+     VITE_API_URL=http://localhost:5000
+     ```
+
+5. **Run the backend (Terminal 1):**
    ```bash
    dotnet restore backend/ExamSphere.Api.csproj
    dotnet ef database update --project backend/ExamSphere.Api.csproj
    dotnet run --project backend/ExamSphere.Api.csproj --urls http://localhost:5000
    ```
+   *(Note: Startup also runs EF Core migrations automatically and seeds the demo users/exam in [`DbSeeder.cs`](backend/Data/DbSeeder.cs).)*
    - Backend API: `http://localhost:5000`
+   - Health check: `http://localhost:5000/health`
    - Swagger UI: `http://localhost:5000/swagger/index.html`
 
-5. **Run the frontend:**
+6. **Run the frontend (Terminal 2 — keep Terminal 1 running):**
    ```bash
    cd frontend
    npm install
    npm run dev -- --port 5173
    ```
-   - Web UI: `http://localhost:5173`
+   - Open `http://localhost:5173` in your browser and sign in with any Demo Account above (or use the one-click Demo Accounts fill cards on the login screen).
 
-For environment variable details, cloud hosting (Neon + Render + Cloudflare/Vercel), and troubleshooting tips, see [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md).
+For full environment variable reference, cloud hosting (Neon + Render + Cloudflare/Vercel), and troubleshooting tips, see [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md).
 
 ---
 
