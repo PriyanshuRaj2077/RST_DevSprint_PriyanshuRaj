@@ -33,6 +33,8 @@ public class Examination
 
     public bool ResultsPublished { get; set; }
 
+    public bool AllowAnswerReview { get; set; } = true;
+
     public ExamStrictness StrictnessLevel { get; set; } = ExamStrictness.Standard;
 
     public bool EnableCameraMonitoring { get; set; }

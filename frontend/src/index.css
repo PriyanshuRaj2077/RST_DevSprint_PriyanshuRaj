@@ -1264,3 +1264,31 @@ a {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 16px;
 }
+
+.review-question-card {
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-lg);
+  background-color: var(--color-canvas);
+}
+
+.review-option-row.is-correct {
+  background-color: var(--color-primary-pale);
+  color: var(--color-ink-deep);
+  border: 1px solid var(--color-positive);
+}
+
+.review-option-row.is-wrong {
+  background-color: rgba(208, 50, 56, 0.1);
+  color: var(--color-negative-darkest);
+  border: 1px solid var(--color-negative);
+}
+
+.review-explanation-box {
+  background-color: var(--color-canvas-soft);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-md);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-body);
+}

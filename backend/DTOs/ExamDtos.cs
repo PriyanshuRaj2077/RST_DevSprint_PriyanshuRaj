@@ -20,6 +20,8 @@ public class CreateExamRequestDto
     public DateTime ScheduledEndUtc { get; set; }
     public int? DurationMinutes { get; set; }
     public int PassingMarks { get; set; }
+    public bool ResultsPublished { get; set; }
+    public bool AllowAnswerReview { get; set; } = true;
     public List<Guid> QuestionIds { get; set; } = new();
     public ProctoringPolicyDto? ProctoringPolicy { get; set; }
 }
@@ -33,6 +35,8 @@ public class UpdateExamRequestDto
     public DateTime ScheduledEndUtc { get; set; }
     public int? DurationMinutes { get; set; }
     public int PassingMarks { get; set; }
+    public bool ResultsPublished { get; set; }
+    public bool AllowAnswerReview { get; set; } = true;
     public List<Guid> QuestionIds { get; set; } = new();
     public ProctoringPolicyDto? ProctoringPolicy { get; set; }
 }
@@ -52,6 +56,7 @@ public class ExamSummaryDto
     public int PassingMarks { get; set; }
     public bool IsPublished { get; set; }
     public bool ResultsPublished { get; set; }
+    public bool AllowAnswerReview { get; set; }
     public int QuestionCount { get; set; }
     public int AssignedStudentCount { get; set; }
     public string Status { get; set; } = string.Empty;

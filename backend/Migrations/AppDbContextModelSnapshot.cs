@@ -215,6 +215,10 @@ namespace ExamSphere.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AllowAnswerReview")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("BlockCopyPaste")
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);

@@ -193,6 +193,8 @@ export default function ExamsManagePage() {
   const [durationMinutes, setDurationMinutes] = useState<string>('30');
   const [startLocal, setStartLocal] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 5 * 60_000)));
   const [endLocal, setEndLocal] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 2 * 60 * 60_000)));
+  const [autoPublishResults, setAutoPublishResults] = useState(false);
+  const [allowAnswerReview, setAllowAnswerReview] = useState(true);
   const [creating, setCreating] = useState(false);
 
   const [assignExam, setAssignExam] = useState<ExamSummary | null>(null);
@@ -277,6 +279,8 @@ export default function ExamsManagePage() {
         scheduledEndUtc: new Date(endLocal).toISOString(),
         durationMinutes: durationMinutes.trim() ? Number(durationMinutes) : null,
         passingMarks: Number(passingMarks),
+        resultsPublished: autoPublishResults,
+        allowAnswerReview,
         questionIds: selectedQuestionIds,
         proctoringPolicy: { ...createProctoring },
       };
@@ -284,6 +288,8 @@ export default function ExamsManagePage() {
       setTitle('');
       setDescription('');
       setSelectedQuestionIds([]);
+      setAutoPublishResults(false);
+      setAllowAnswerReview(true);
       setCreateProctoring(PROCTORING_PRESETS.Standard);
       setFeedback('Examination scheduled successfully.');
       await loadInitialData();
@@ -317,6 +323,20 @@ export default function ExamsManagePage() {
       );
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to toggle results visibility.'));
+    }
+  };
+
+  const handleToggleAnswerReview = async (examId: string) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await apiClient.patch<ExamSummary>(`/api/exams/${examId}/answer-review`);
+      setExams((prev) => prev.map((e) => (e.id === examId ? res.data : e)));
+      setFeedback(
+        `Question-by-question review for "${res.data.title}" is now ${res.data.allowAnswerReview ? 'enabled' : 'disabled'}.`,
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to toggle answer review setting.'));
     }
   };
 
@@ -529,6 +549,31 @@ export default function ExamsManagePage() {
           </div>
 
           <div className="form-field">
+            <label>Results &amp; Student Answer Review</label>
+            <div className="proctoring-panel">
+              <div className="proctoring-toggles-row">
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={autoPublishResults}
+                    onChange={(e) => setAutoPublishResults(e.target.checked)}
+                  />
+                  <span>Publish Results Automatically on Submission</span>
+                </label>
+
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={allowAnswerReview}
+                    onChange={(e) => setAllowAnswerReview(e.target.checked)}
+                  />
+                  <span>Allow Students to See Right/Wrong Questions &amp; Answers</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-field">
             <label>Proctoring &amp; Strictness Configuration</label>
             <ProctoringPolicyEditor
               idPrefix="create"
@@ -614,6 +659,9 @@ export default function ExamsManagePage() {
                         <span className={`badge ${exam.resultsPublished ? 'badge-positive' : 'badge-neutral'}`}>
                           {exam.resultsPublished ? 'Results Live' : 'Results Hidden'}
                         </span>
+                        <span className={`badge ${exam.allowAnswerReview ? 'badge-positive' : 'badge-neutral'}`}>
+                          {exam.allowAnswerReview ? 'Answer Review ON' : 'Score Only'}
+                        </span>
                         <span className="badge badge-neutral">
                           {exam.proctoringPolicy.strictnessLevel}
                         </span>
@@ -641,6 +689,13 @@ export default function ExamsManagePage() {
                         onClick={() => void handleToggleResults(exam.id)}
                       >
                         {exam.resultsPublished ? 'Hide Results' : 'Publish Results'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-tertiary btn-sm"
+                        onClick={() => void handleToggleAnswerReview(exam.id)}
+                      >
+                        {exam.allowAnswerReview ? 'Disable Review' : 'Allow Review'}
                       </button>
                       <button
                         type="button"

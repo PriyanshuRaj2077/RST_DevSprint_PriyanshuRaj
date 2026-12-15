@@ -28,6 +28,15 @@ public class ResultsController : ControllerBase
         return Ok(results);
     }
 
+    [HttpGet("my/{examId:guid}")]
+    [Authorize(Roles = "Student")]
+    public async Task<ActionResult<StudentResultDetailDto>> GetMyResultDetail(Guid examId)
+    {
+        var userId = GetCurrentUserId();
+        var detail = await _resultService.GetMyResultDetailAsync(examId, userId);
+        return Ok(detail);
+    }
+
     [HttpGet("exam/{examId:guid}")]
     [Authorize(Roles = "Admin,Examiner")]
     public async Task<ActionResult<ExamResultsReportDto>> GetExamResults(Guid examId)

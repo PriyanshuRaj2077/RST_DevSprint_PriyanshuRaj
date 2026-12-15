@@ -131,6 +131,7 @@ export interface ExamSummary {
   passingMarks: number;
   isPublished: boolean;
   resultsPublished: boolean;
+  allowAnswerReview: boolean;
   questionCount: number;
   assignedStudentCount: number;
   status: 'Upcoming' | 'Active' | 'Completed';
@@ -159,6 +160,8 @@ export interface UpsertExamRequest {
   scheduledEndUtc: string;
   durationMinutes: number | null;
   passingMarks: number;
+  resultsPublished?: boolean;
+  allowAnswerReview?: boolean;
   questionIds: string[];
   proctoringPolicy?: ProctoringPolicyDto;
 }
@@ -179,6 +182,7 @@ export interface ExamResultsSummary {
   examId: string;
   examTitle: string;
   resultsPublished: boolean;
+  allowAnswerReview: boolean;
   totalAssigned: number;
   totalAttempted: number;
   passedCount: number;
@@ -206,6 +210,7 @@ export interface ExamResultsReport {
 
 export interface StudentMyResult {
   examId: string;
+  attemptId: string;
   examTitle: string;
   subjectName: string;
   obtainedMarks: number;
@@ -213,8 +218,52 @@ export interface StudentMyResult {
   passingMarks: number;
   percentage: number;
   isPassed: boolean;
+  correctCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  allowAnswerReview: boolean;
   attemptStatus: AttemptStatus;
   evaluatedAtUtc: string;
+}
+
+export interface StudentQuestionReviewOption {
+  id: string;
+  optionText: string;
+  orderIndex: number;
+  isCorrect: boolean;
+  isSelected: boolean;
+}
+
+export interface StudentQuestionReviewItem {
+  questionId: string;
+  orderIndex: number;
+  text: string;
+  difficulty: DifficultyLevel;
+  marks: number;
+  awardedMarks: number;
+  status: 'Correct' | 'Wrong' | 'Unanswered';
+  selectedOptionId: string | null;
+  correctOptionId: string;
+  explanation: string | null;
+  options: StudentQuestionReviewOption[];
+}
+
+export interface StudentResultDetail {
+  examId: string;
+  attemptId: string;
+  examTitle: string;
+  subjectName: string;
+  obtainedMarks: number;
+  totalMarks: number;
+  passingMarks: number;
+  percentage: number;
+  isPassed: boolean;
+  correctCount: number;
+  wrongCount: number;
+  unansweredCount: number;
+  attemptStatus: AttemptStatus;
+  evaluatedAtUtc: string;
+  questions: StudentQuestionReviewItem[];
 }
 
 export interface MonitoringEventResponse {

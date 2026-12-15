@@ -75,6 +75,14 @@ public class ExamsController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPatch("{id:guid}/answer-review")]
+    public async Task<ActionResult<ExamSummaryDto>> ToggleAnswerReview(Guid id)
+    {
+        var (userId, isAdmin) = GetCallerContext();
+        var updated = await _examService.ToggleAnswerReviewAsync(id, userId, isAdmin);
+        return Ok(updated);
+    }
+
     [HttpPatch("{id:guid}/proctoring")]
     public async Task<ActionResult<ProctoringPolicyDto>> UpdateProctoring(
         Guid id,

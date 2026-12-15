@@ -74,7 +74,8 @@ public class ExamService
             TotalMarks = validated.TotalMarks,
             PassingMarks = validated.PassingMarks,
             IsPublished = false,
-            ResultsPublished = false,
+            ResultsPublished = request.ResultsPublished,
+            AllowAnswerReview = request.AllowAnswerReview,
             StrictnessLevel = proctoring.StrictnessLevel,
             EnableCameraMonitoring = proctoring.EnableCameraMonitoring,
             RequireCameraToStart = proctoring.RequireCameraToStart,
@@ -131,6 +132,8 @@ public class ExamService
         exam.DurationMinutes = validated.DurationMinutes;
         exam.TotalMarks = validated.TotalMarks;
         exam.PassingMarks = validated.PassingMarks;
+        exam.ResultsPublished = request.ResultsPublished;
+        exam.AllowAnswerReview = request.AllowAnswerReview;
         if (request.ProctoringPolicy is not null)
         {
             var proctoring = ResolveProctoringSettings(request.ProctoringPolicy);
@@ -197,6 +200,24 @@ public class ExamService
         EnsureExamAccess(exam, currentUserId, isAdmin);
 
         exam.ResultsPublished = !exam.ResultsPublished;
+        exam.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        return MapToSummaryDto(exam, DateTime.UtcNow);
+    }
+
+    public async Task<ExamSummaryDto> ToggleAnswerReviewAsync(Guid id, Guid currentUserId, bool isAdmin)
+    {
+        var exam = await _db.Examinations
+            .Include(e => e.Subject)
+            .Include(e => e.ExamQuestions)
+            .Include(e => e.Assignments)
+            .FirstOrDefaultAsync(e => e.Id == id)
+            ?? throw new NotFoundException($"Examination '{id}' was not found.");
+
+        EnsureExamAccess(exam, currentUserId, isAdmin);
+
+        exam.AllowAnswerReview = !exam.AllowAnswerReview;
         exam.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
@@ -505,6 +526,7 @@ public class ExamService
         PassingMarks = exam.PassingMarks,
         IsPublished = exam.IsPublished,
         ResultsPublished = exam.ResultsPublished,
+        AllowAnswerReview = exam.AllowAnswerReview,
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),
@@ -528,6 +550,7 @@ public class ExamService
         PassingMarks = exam.PassingMarks,
         IsPublished = exam.IsPublished,
         ResultsPublished = exam.ResultsPublished,
+        AllowAnswerReview = exam.AllowAnswerReview,
         QuestionCount = exam.ExamQuestions.Count,
         AssignedStudentCount = exam.Assignments.Count,
         Status = ComputeStatus(exam.StartTimeUtc, exam.EndTimeUtc, nowUtc),

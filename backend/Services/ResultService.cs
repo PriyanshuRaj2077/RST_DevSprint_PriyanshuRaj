@@ -24,6 +24,7 @@ public class ResultService
             .Select(r => new StudentMyResultDto
             {
                 ExamId = r.ExamId,
+                AttemptId = r.AttemptId,
                 ExamTitle = r.Exam.Title,
                 SubjectName = r.Exam.Subject.Name,
                 ObtainedMarks = r.Score,
@@ -31,10 +32,120 @@ public class ResultService
                 PassingMarks = r.Exam.PassingMarks,
                 Percentage = r.Percentage,
                 IsPassed = r.IsPassed,
+                CorrectCount = r.CorrectCount,
+                WrongCount = r.WrongCount,
+                UnansweredCount = r.UnansweredCount,
+                AllowAnswerReview = r.Exam.AllowAnswerReview,
                 AttemptStatus = r.Attempt.Status.ToString(),
                 EvaluatedAtUtc = r.EvaluatedAt
             })
             .ToListAsync();
+    }
+
+    public async Task<StudentResultDetailDto> GetMyResultDetailAsync(Guid examId, Guid studentId)
+    {
+        var result = await _db.ExamResults
+            .AsNoTracking()
+            .Include(r => r.Exam)
+                .ThenInclude(e => e.Subject)
+            .Include(r => r.Exam)
+                .ThenInclude(e => e.ExamQuestions)
+                    .ThenInclude(eq => eq.Question)
+                        .ThenInclude(q => q.Options)
+            .Include(r => r.Attempt)
+                .ThenInclude(a => a.Answers)
+            .FirstOrDefaultAsync(r => r.ExamId == examId && r.StudentId == studentId)
+            ?? throw new NotFoundException($"Published result for examination '{examId}' was not found.");
+
+        if (!result.Exam.ResultsPublished)
+        {
+            throw new ForbiddenException("Results for this examination have not been published yet.");
+        }
+
+        if (!result.Exam.AllowAnswerReview)
+        {
+            throw new ForbiddenException("Question-by-question answer review is disabled for this examination.");
+        }
+
+        var answersByQuestionId = result.Attempt.Answers
+            .ToDictionary(a => a.QuestionId, a => a.SelectedOptionId);
+
+        var questionItems = result.Exam.ExamQuestions
+            .OrderBy(eq => eq.OrderIndex)
+            .Select(eq =>
+            {
+                var q = eq.Question;
+                answersByQuestionId.TryGetValue(q.Id, out var selectedOptionId);
+
+                var orderedOptions = q.Options
+                    .OrderBy(o => o.OrderIndex)
+                    .ToList();
+
+                var correctOption = orderedOptions.FirstOrDefault(o => o.IsCorrect);
+                var selectedOption = selectedOptionId.HasValue
+                    ? orderedOptions.FirstOrDefault(o => o.Id == selectedOptionId.Value)
+                    : null;
+
+                string status;
+                int awardedMarks;
+                if (selectedOption is null)
+                {
+                    status = "Unanswered";
+                    awardedMarks = 0;
+                }
+                else if (selectedOption.IsCorrect)
+                {
+                    status = "Correct";
+                    awardedMarks = q.Marks;
+                }
+                else
+                {
+                    status = "Wrong";
+                    awardedMarks = 0;
+                }
+
+                return new StudentQuestionReviewItemDto
+                {
+                    QuestionId = q.Id,
+                    OrderIndex = eq.OrderIndex,
+                    Text = q.Text,
+                    Difficulty = q.Difficulty.ToString(),
+                    Marks = q.Marks,
+                    AwardedMarks = awardedMarks,
+                    Status = status,
+                    SelectedOptionId = selectedOptionId,
+                    CorrectOptionId = correctOption?.Id ?? Guid.Empty,
+                    Explanation = q.Explanation,
+                    Options = orderedOptions.Select(o => new StudentQuestionReviewOptionDto
+                    {
+                        Id = o.Id,
+                        OptionText = o.Text,
+                        OrderIndex = o.OrderIndex,
+                        IsCorrect = o.IsCorrect,
+                        IsSelected = selectedOptionId.HasValue && o.Id == selectedOptionId.Value
+                    }).ToList()
+                };
+            })
+            .ToList();
+
+        return new StudentResultDetailDto
+        {
+            ExamId = result.ExamId,
+            AttemptId = result.AttemptId,
+            ExamTitle = result.Exam.Title,
+            SubjectName = result.Exam.Subject.Name,
+            ObtainedMarks = result.Score,
+            TotalMarks = result.TotalMarks,
+            PassingMarks = result.Exam.PassingMarks,
+            Percentage = result.Percentage,
+            IsPassed = result.IsPassed,
+            CorrectCount = result.CorrectCount,
+            WrongCount = result.WrongCount,
+            UnansweredCount = result.UnansweredCount,
+            AttemptStatus = result.Attempt.Status.ToString(),
+            EvaluatedAtUtc = result.EvaluatedAt,
+            Questions = questionItems
+        };
     }
 
     public async Task<ExamResultsReportDto> GetExamResultsAsync(Guid examId, Guid currentUserId, bool isAdmin)
@@ -79,6 +190,7 @@ public class ResultService
                 ExamId = exam.Id,
                 ExamTitle = exam.Title,
                 ResultsPublished = exam.ResultsPublished,
+                AllowAnswerReview = exam.AllowAnswerReview,
                 TotalAssigned = totalAssigned,
                 TotalAttempted = totalAttempted,
                 PassedCount = passedCount,

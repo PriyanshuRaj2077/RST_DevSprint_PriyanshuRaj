@@ -343,6 +343,12 @@ export default function StudentAttemptPage() {
             Your answers are locked and recorded on the server.
           </p>
 
+          {submitResponse && !submitResponse.resultsPublished && (
+            <div className="alert alert-warning">
+              Results are currently hidden and will appear under My Results once published by your examiner.
+            </div>
+          )}
+
           {submitResponse?.resultsPublished && submitResponse.result && (
             <div className="metrics-grid">
               <div className="card metric-card">

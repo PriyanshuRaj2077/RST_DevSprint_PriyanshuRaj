@@ -84,6 +84,7 @@ public class AppDbContext : DbContext
             entity.Property(e => e.RequireCameraToStart).HasDefaultValue(false).ValueGeneratedNever();
             entity.Property(e => e.TrackTabSwitch).HasDefaultValue(true).ValueGeneratedNever();
             entity.Property(e => e.BlockCopyPaste).HasDefaultValue(true).ValueGeneratedNever();
+            entity.Property(e => e.AllowAnswerReview).HasDefaultValue(true).ValueGeneratedNever();
             entity.HasOne(e => e.Subject)
                 .WithMany(s => s.Examinations)
                 .HasForeignKey(e => e.SubjectId)
