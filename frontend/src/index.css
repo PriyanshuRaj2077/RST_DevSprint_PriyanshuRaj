@@ -133,7 +133,7 @@ a {
 }
 
 .side-portal-label {
-  padding-left: 24px;
+  padding-left: 29px;
   font-weight: 600;
   color: var(--color-body);
 }
@@ -143,17 +143,18 @@ a {
   align-items: center;
   gap: 10px;
   font-weight: 900;
-  font-size: 20px;
+  font-size: 19px;
+  line-height: 1;
   letter-spacing: -0.4px;
   color: var(--color-ink);
 }
 
 .brand-dot {
-  width: 14px;
-  height: 14px;
+  width: 19px;
+  height: 19px;
   border-radius: var(--radius-pill);
   background-color: var(--color-primary);
-  border: 2px solid var(--color-ink);
+  border: 2.5px solid var(--color-ink);
   flex-shrink: 0;
 }
 
@@ -588,16 +589,6 @@ a {
   gap: 20px;
 }
 
-.brand-mark-lg {
-  font-size: 18px;
-  gap: 12px;
-}
-
-.brand-dot-lg {
-  width: 22px;
-  height: 22px;
-  border-width: 2.5px;
-}
 
 .display-hero {
   font-size: clamp(40px, 5vw, 64px);
