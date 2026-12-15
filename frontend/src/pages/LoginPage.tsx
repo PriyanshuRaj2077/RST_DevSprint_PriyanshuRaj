@@ -49,9 +49,9 @@ export default function LoginPage() {
     <div className="login-shell">
       <div className="login-grid">
         <section className="login-hero">
-          <div className="brand-mark brand-mark-lg">
-            <span className="brand-dot brand-dot-lg" aria-hidden="true" />
-            <span>ExamSphere Assessment Platform</span>
+          <div className="brand-mark">
+            <span className="brand-dot" aria-hidden="true" />
+            <span>ExamSphere</span>
           </div>
           <h1 className="display-hero">
             ASSESSMENTS BUILT FOR PRECISION.
