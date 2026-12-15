@@ -298,6 +298,7 @@ public class AttemptService
     {
         var attempt = await _db.ExamAttempts
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(a => a.Exam)
                 .ThenInclude(e => e.ExamQuestions)
                     .ThenInclude(eq => eq.Question)

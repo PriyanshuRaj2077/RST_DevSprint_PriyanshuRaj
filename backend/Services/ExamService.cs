@@ -124,6 +124,27 @@ public class ExamService
             request.PassingMarks,
             request.QuestionIds);
 
+        var hasAttempts = await _db.ExamAttempts
+            .AsNoTracking()
+            .AnyAsync(a => a.ExamId == id);
+
+        if (hasAttempts)
+        {
+            var existingQuestionIds = exam.ExamQuestions
+                .OrderBy(eq => eq.OrderIndex)
+                .Select(eq => eq.QuestionId)
+                .ToList();
+
+            var questionsChanged = exam.SubjectId != validated.SubjectId
+                || !existingQuestionIds.SequenceEqual(validated.OrderedQuestionIds);
+
+            if (questionsChanged)
+            {
+                throw new ConflictException(
+                    "Cannot change the subject or question list after students have started attempting this examination.");
+            }
+        }
+
         exam.Title = validated.Title;
         exam.Description = validated.Description;
         exam.SubjectId = validated.SubjectId;
@@ -448,7 +469,7 @@ public class ExamService
             return "Upcoming";
         }
 
-        return nowUtc <= endUtc ? "Active" : "Completed";
+        return nowUtc < endUtc ? "Active" : "Completed";
     }
 
     public static ProctoringPolicyDto MapProctoringPolicy(Examination exam) => new()
