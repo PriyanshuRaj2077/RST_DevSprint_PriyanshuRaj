@@ -154,17 +154,20 @@ export default function StudentAttemptPage() {
     return () => window.clearInterval(interval);
   }, [attempt, serverOffsetMs, submitResponse, fetchState]);
 
-  const handleSelectOption = async (questionId: string, optionId: string) => {
+  const handleSelectOption = async (questionId: string, optionId: string | null) => {
     if (!attemptId || !isInProgress) return;
 
-    setAnswersMap((prev) => ({ ...prev, [questionId]: optionId }));
+    const previousOptionId = answersMap[questionId] ?? null;
+    const nextOptionId = optionId !== null && previousOptionId === optionId ? null : optionId;
+
+    setAnswersMap((prev) => ({ ...prev, [questionId]: nextOptionId }));
     setSaveIndicator('Saving...');
     setError(null);
 
     try {
       await apiClient.put(`/api/attempts/${attemptId}/answers`, {
         questionId,
-        selectedOptionId: optionId,
+        selectedOptionId: nextOptionId,
       });
       setSaveIndicator('Saved');
     } catch (err: unknown) {
@@ -174,6 +177,7 @@ export default function StudentAttemptPage() {
         setError(extractErrorMessage(err, 'Time expired. Attempt has been automatically finalized.'));
         await fetchState().catch(() => {});
       } else {
+        setAnswersMap((prev) => ({ ...prev, [questionId]: previousOptionId }));
         setSaveIndicator('Idle');
         setError(extractErrorMessage(err, 'Failed to save answer.'));
       }
@@ -410,6 +414,8 @@ export default function StudentAttemptPage() {
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={isSelected}
+                      title={isSelected ? 'Click again to clear selection' : undefined}
                       disabled={!isInProgress || isWorkspaceLocked}
                       className={`attempt-option-card ${isSelected ? 'selected' : ''}`}
                       onClick={() => void handleSelectOption(currentQuestion.id, opt.id)}
@@ -429,6 +435,14 @@ export default function StudentAttemptPage() {
                 onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
               >
                 Previous
+              </button>
+              <button
+                type="button"
+                className="btn btn-tertiary"
+                disabled={!isInProgress || isWorkspaceLocked || !answersMap[currentQuestion.id]}
+                onClick={() => void handleSelectOption(currentQuestion.id, null)}
+              >
+                Clear Selection
               </button>
               <button
                 type="button"
