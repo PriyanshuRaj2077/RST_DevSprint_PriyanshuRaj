@@ -297,7 +297,7 @@ erDiagram
 | `ExamId` | `uuid` | `FK -> Examinations(Id)` (`Restrict`) | Exam scope (part of composite index `IX_ExamActivityLogs_ExamId_StudentId_OccurredAt`) |
 | `AttemptId` | `uuid` | `FK -> ExamAttempts(Id)` (`Restrict`) | Active attempt reference |
 | `StudentId` | `uuid` | `FK -> Users(Id)` (`Restrict`) | Student reference |
-| `EventType` | `character varying(32)` | `NOT NULL` | `TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary` |
+| `EventType` | `character varying(32)` | `NOT NULL` | `TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `AudioNoiseDetected`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary` |
 | `Source` | `character varying(32)` | `NOT NULL` | `"Browser"` or `"Camera"` |
 | `IsViolation` | `boolean` | `NOT NULL` | `true` for active rule violations; `false` for `CameraSummary` or disabled rules |
 | `Details` | `character varying(500)` | `NULL` | Plain-text summary only (base64/image payloads rejected) |

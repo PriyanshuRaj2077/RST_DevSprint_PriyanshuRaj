@@ -111,7 +111,7 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 | `GET` | `/api/results/my` | `Student` | Return current student's published exam results (`correctCount`, `wrongCount`, `unansweredCount`, `allowAnswerReview`) |
 | `GET` | `/api/results/my/{examId}` | `Student` | Return question-by-question result breakdown (`Correct`/`Wrong`/`Unanswered`, chosen vs. correct option, explanation) when `resultsPublished == true` and `allowAnswerReview == true` (`403` otherwise) |
 | `GET` | `/api/results/exam/{examId}` | `Admin,Examiner` | Exam pass/fail summary and per-student result rows |
-| `POST` | `/api/monitoring/events` | `Student` | Log browser/camera event (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary`; plain-text summaries only, max 500 chars for camera) |
+| `POST` | `/api/monitoring/events` | `Student` | Log browser/camera event (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `AudioNoiseDetected`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary`; plain-text summaries only, max 500 chars for camera) |
 | `GET` | `/api/monitoring/exam/{examId}` | `Admin,Examiner` | Best-effort monitoring summary per student and chronological log |
 | `GET` | `/api/monitoring/exam/{examId}/student/{studentId}` | `Admin,Examiner` | Per-student attempt monitoring summary and chronological timeline |
 | `GET` | `/api/dashboard/summary` | `Admin,Examiner` | Live PostgreSQL metrics, exam participation, and activity totals |
@@ -353,6 +353,7 @@ Response (`200 OK`):
     "fullscreenExitCount": 1,
     "copyPasteCount": 0,
     "contextMenuCount": 0,
+    "audioNoiseCount": 0,
     "cameraNoFaceCount": 0,
     "cameraMultipleFacesCount": 1,
     "cameraObstructedCount": 0,
@@ -373,6 +374,45 @@ Response (`200 OK`):
       "isViolation": true,
       "occurredAtUtc": "2026-12-15T06:36:12.104Z",
       "details": "Multiple faces detected (2 faces visible in webcam frame)."
+    }
+  ]
+}
+```
+
+### `GET /api/dashboard/summary` (Admin / Examiner)
+**Response (`200 OK`)**
+```json
+{
+  "totalStudents": 2,
+  "totalExaminers": 1,
+  "totalExams": 1,
+  "upcomingExams": 0,
+  "activeExams": 1,
+  "completedExams": 0,
+  "activitySummary": {
+    "totalTabSwitches": 1,
+    "totalWindowBlurs": 0,
+    "totalFullscreenExits": 1,
+    "totalCopyPastes": 0,
+    "totalContextMenus": 0,
+    "audioNoiseCount": 0,
+    "totalCameraAlerts": 1,
+    "totalCameraSummaries": 2
+  },
+  "examParticipation": [
+    {
+      "examId": "7f6b1e5c-93a0-49cc-9b2a-3f3f4a13f1c8",
+      "title": "Database & .NET Core Assessment",
+      "subjectName": "Database & .NET Fundamentals",
+      "scheduledStartUtc": "2026-12-15T06:00:00Z",
+      "scheduledEndUtc": "2026-12-15T10:00:00Z",
+      "isPublished": true,
+      "resultsPublished": true,
+      "assignedCount": 2,
+      "attemptedCount": 1,
+      "passedCount": 1,
+      "failedCount": 0,
+      "totalActivityEvents": 5
     }
   ]
 }

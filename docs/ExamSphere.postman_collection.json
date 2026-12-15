@@ -436,6 +436,34 @@
           }
         },
         {
+          "name": "Update Examination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Update examination returns 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{examinerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman Active Verification Exam (Updated)\",\n  \"description\": \"Updated active exam schedule and proctoring configuration.\",\n  \"subjectId\": \"{{subjectId}}\",\n  \"scheduledStartUtc\": \"{{activeStartUtc}}\",\n  \"scheduledEndUtc\": \"{{activeEndUtc}}\",\n  \"durationMinutes\": 30,\n  \"passingMarks\": 2,\n  \"resultsPublished\": true,\n  \"allowAnswerReview\": true,\n  \"questionIds\": [\"{{questionId}}\"],\n  \"proctoringPolicy\": {\n    \"strictnessLevel\": \"Standard\",\n    \"enableCameraMonitoring\": false,\n    \"requireCameraToStart\": false,\n    \"fullscreenPolicy\": \"WarnOnly\",\n    \"trackTabSwitch\": true,\n    \"blockCopyPaste\": true,\n    \"maxViolationsBeforeAutoSubmit\": null\n  }\n}"
+            },
+            "url": "{{baseUrl}}/api/exams/{{examId}}"
+          }
+        },
+        {
           "name": "Toggle Publish Examination",
           "request": {
             "method": "PATCH",
@@ -691,6 +719,37 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"TabSwitch\",\n  \"details\": \"Document visibility became hidden.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/monitoring/events"
+          }
+        },
+        {
+          "name": "Log Browser Audio Noise Event (Student)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Audio noise event returns 201 Created', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.source).to.eql('Browser');",
+                  "  pm.expect(json.isViolation).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"AudioNoiseDetected\",\n  \"details\": \"Sustained voice/ambient audio detected (3s+)\"\n}"
             },
             "url": "{{baseUrl}}/api/monitoring/events"
           }
