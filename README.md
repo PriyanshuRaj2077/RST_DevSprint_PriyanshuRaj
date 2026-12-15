@@ -1,4 +1,4 @@
-# ExamSphere — Online Examination & Monitoring System
+# <img src="frontend/public/favicon.svg" alt="ExamSphere Logo" width="28" height="28" /> ExamSphere — Online Examination & Monitoring System
 
 ExamSphere is a full-stack online examination, automatic MCQ evaluation, and browser-activity review platform built with **.NET 10 ASP.NET Core Web API**, **PostgreSQL 18 + Entity Framework Core 10**, and **React 19 + TypeScript + Vite**. It supports three role-isolated portals (**Administrator**, **Examiner**, and **Student**) with server-authoritative UTC exam windows, automatic deadline finalization, configurable proctoring strictness, and student self-registration.
 
