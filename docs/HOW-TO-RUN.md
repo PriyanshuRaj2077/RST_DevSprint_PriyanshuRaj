@@ -87,5 +87,24 @@ Open the web app at: `http://localhost:5173`
 
 - **`.NET SDK version mismatch (`.NET 11` installed alongside `.NET 10`):** Verify `dotnet --version` inside the repo root prints `10.0.405` (controlled by `global.json`).
 - **PostgreSQL `fe_sendauth` / password error:** Verify `Password` in `backend/appsettings.Development.json` or `DATABASE_CONNECTION_STRING` matches your local `postgres` user.
-- **CORS error on frontend requests:** Ensure backend runs on `http://localhost:5000` and frontend runs on `http://localhost:5173` or `http://localhost:3000`.
+- **CORS error on frontend requests:** Ensure backend runs on `http://localhost:5000` and frontend runs on `http://localhost:5173` or `http://localhost:3000` (or set `ALLOWED_ORIGINS` to your deployed frontend URL).
 - **`dotnet ef` not found:** Add `%USERPROFILE%\.dotnet\tools` (Windows) or `$HOME/.dotnet/tools` (Linux/macOS) to `PATH`.
+
+---
+
+## 8. Free Cloud Deployment (Neon + Render + Vercel)
+
+ExamSphere runs cleanly at **$0/month** across three free tiers:
+
+1. **PostgreSQL Database (`Neon`):**
+   - Create a free project at [neon.tech](https://neon.tech/) and copy the connection string (`postgresql://...`).
+2. **Backend `.NET 10` API (`Render`):**
+   - Create a **New Blueprint** or **Web Service (Docker)** linked to this repository (`render.yaml` and `backend/Dockerfile` are already included).
+   - Set environment variables:
+     - `DATABASE_CONNECTION_STRING`: your Neon `postgresql://...` connection string (auto-normalized for Npgsql, and EF Core automatically migrates and seeds on first startup).
+     - `JWT_SECRET`: auto-generated or any 32+ char secret.
+     - `ALLOWED_ORIGINS`: your Vercel frontend URL (e.g., `https://examsphere.vercel.app`).
+     - `ENABLE_SWAGGER`: `true` (optional).
+3. **Frontend SPA (`Vercel` or `Cloudflare Pages`):**
+   - Import the repo with **Root Directory** = `frontend`, Build Command = `npm run build`, Output Directory = `dist` (`frontend/vercel.json` and `frontend/public/_redirects` already handle React Router refreshes).
+   - Set `VITE_API_URL` = your Render backend URL (e.g., `https://examsphere-api.onrender.com`).
