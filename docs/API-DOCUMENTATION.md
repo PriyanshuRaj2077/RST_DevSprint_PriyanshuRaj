@@ -163,9 +163,33 @@ Request:
   "scheduledEndUtc": "2026-12-15T10:30:00.000Z",
   "durationMinutes": 30,
   "passingMarks": 6,
-  "questionIds": ["c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4"]
+  "questionIds": ["c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4"],
+  "proctoringPolicy": {
+    "strictnessLevel": "Standard",
+    "enableCameraMonitoring": false,
+    "requireCameraToStart": false,
+    "fullscreenPolicy": "WarnOnly",
+    "trackTabSwitch": true,
+    "blockCopyPaste": true,
+    "maxViolationsBeforeAutoSubmit": null
+  }
 }
 ```
+
+### `PATCH /api/exams/{id}/proctoring`
+Request:
+```json
+{
+  "strictnessLevel": "Hardest",
+  "enableCameraMonitoring": true,
+  "requireCameraToStart": true,
+  "fullscreenPolicy": "HardLock",
+  "trackTabSwitch": true,
+  "blockCopyPaste": true,
+  "maxViolationsBeforeAutoSubmit": 3
+}
+```
+Response (`200 OK`): returns the saved `ProctoringPolicyDto`.
 
 ### `POST /api/attempts/start/{examId}`
 Response (`200 OK` — zero `isCorrect` fields):
@@ -180,6 +204,16 @@ Response (`200 OK` — zero `isCorrect` fields):
   "effectiveDeadlineUtc": "2026-12-15T07:05:18Z",
   "serverUtcNow": "2026-12-15T06:35:18Z",
   "remainingSeconds": 1800,
+  "violationCount": 0,
+  "proctoringPolicy": {
+    "strictnessLevel": "Standard",
+    "enableCameraMonitoring": false,
+    "requireCameraToStart": false,
+    "fullscreenPolicy": "WarnOnly",
+    "trackTabSwitch": true,
+    "blockCopyPaste": true,
+    "maxViolationsBeforeAutoSubmit": null
+  },
   "questions": [
     {
       "id": "c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4",
@@ -215,22 +249,70 @@ Response (`200 OK`):
 ```
 
 ### `POST /api/monitoring/events`
-Request:
+Request (Browser or Camera text-summary event — plain text `<= 500` chars only):
 ```json
 {
   "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
-  "eventType": "TabSwitch",
-  "details": "Document visibility became hidden."
+  "eventType": "CameraMultipleFaces",
+  "source": "Camera",
+  "details": "Multiple faces detected (2 faces visible in webcam frame)."
 }
 ```
 Response (`201 Created`):
 ```json
 {
   "id": "5f826d0e-5210-4aef-9404-65037b732446",
-  "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
-  "studentId": "fa45c25c-da6f-4cc0-b9b5-854ce9c362a6",
-  "eventType": "TabSwitch",
-  "details": "Document visibility became hidden.",
-  "occurredAtUtc": "2026-12-15T06:28:30.136777Z"
+  "eventType": "CameraMultipleFaces",
+  "source": "Camera",
+  "isViolation": true,
+  "violationCount": 2,
+  "maxViolations": 3,
+  "autoFinalized": false,
+  "message": null
+}
+```
+
+### `GET /api/monitoring/exam/{examId}/student/{studentId}`
+Response (`200 OK`):
+```json
+{
+  "disclaimer": "Browser activity monitoring is best-effort and provides review signals only.",
+  "student": {
+    "studentId": "fa45c25c-da6f-4cc0-b9b5-854ce9c362a6",
+    "studentName": "Maya Patel",
+    "email": "student2@examsphere.dev",
+    "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
+    "attemptStatus": "InProgress",
+    "startedAtUtc": "2026-12-15T06:35:18Z",
+    "submittedAtUtc": null
+  },
+  "counts": {
+    "tabSwitchCount": 1,
+    "windowBlurCount": 0,
+    "fullscreenExitCount": 1,
+    "copyPasteCount": 0,
+    "contextMenuCount": 0,
+    "cameraNoFaceCount": 0,
+    "cameraMultipleFacesCount": 1,
+    "cameraObstructedCount": 0,
+    "cameraDisconnectedCount": 0,
+    "cameraSummaryCount": 2,
+    "totalViolations": 3,
+    "totalEvents": 5
+  },
+  "logs": [
+    {
+      "id": "5f826d0e-5210-4aef-9404-65037b732446",
+      "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
+      "studentId": "fa45c25c-da6f-4cc0-b9b5-854ce9c362a6",
+      "studentName": "Maya Patel",
+      "email": "student2@examsphere.dev",
+      "source": "Camera",
+      "eventType": "CameraMultipleFaces",
+      "isViolation": true,
+      "occurredAtUtc": "2026-12-15T06:36:12.104Z",
+      "details": "Multiple faces detected (2 faces visible in webcam frame)."
+    }
+  ]
 }
 ```
