@@ -134,7 +134,7 @@ erDiagram
 
     ExamResults {
         uuid Id PK
-        uuid AttemptId PK_FK_UK
+        uuid AttemptId FK,UK
         uuid ExamId FK
         uuid StudentId FK
         integer Score

@@ -34,6 +34,30 @@ ExamSphere solves these challenges by:
 | **Client Proctoring** | Browser DOM Events · `@mediapipe/tasks-vision` · Web Audio API | Best-effort tab/focus/fullscreen/clipboard tracking, local face-count text summaries, speech detection |
 | **API Docs & Testing** | Swashbuckle OpenAPI / Swagger UI `10.1.0` · Postman Collection v2.1 | Interactive OpenAPI explorer and automated positive/negative verification suite |
 
+### Architecture Overview
+
+```text
+React 19 SPA (Vite + Axios + ProtectedRoute + useExamMonitor / useCameraMonitor / useAudioMonitor)
+  │  HTTPS / JSON + Authorization: Bearer <JWT>
+  ▼
+ASP.NET Core .NET 10 Pipeline (backend/Program.cs)
+  ├─ ExceptionHandlingMiddleware   ──▶ Uniform { statusCode, message, errors } JSON (400/401/403/404/409/500)
+  ├─ CORS ("AllowFrontend")        ──▶ ALLOWED_ORIGINS + local dev origins
+  ├─ JWT Bearer + OnTokenValidated ──▶ Validates signature, expiry & live User.IsActive in PostgreSQL
+  ├─ Thin Controllers              ──▶ Route binding, role checks, claim extraction, GET /health
+  ├─ Domain Services (Scoped)      ──▶ UTC window rules, Examiner ownership checks, FOR UPDATE grading tx
+  └─ ExamAutoFinalizerService      ──▶ 15s PeriodicTimer background sweeper finalizing expired attempts
+        │
+        ▼
+AppDbContext (EF Core 10 + Npgsql) ──▶ PostgreSQL (11 normalized tables, string enums, UTC timestamps)
+```
+
+- **Strict DTO Isolation:** Student attempt endpoints return `QuestionStudentDto` (no `IsCorrect` or `Explanation`), and `GET /api/results/my/{examId}` stays blocked (`403`) unless both `ResultsPublished` and `AllowAnswerReview` are enabled.
+- **Authoritative UTC & Dual-Layer Auto-Finalization:** Effective deadlines (`min(StartedAt + Duration, EndTimeUtc)`) are enforced server-side both lazily on API requests and proactively every 15 seconds by `ExamAutoFinalizerService` inside a PostgreSQL row-locked (`FOR UPDATE`) transaction.
+- **Zero-Media Privacy Proctoring:** Camera face checks (`@mediapipe/tasks-vision`) and speech-band audio energy checks run locally in the browser; only plain-text event summaries (`<= 500` chars) are stored, while image/video blobs and `base64` payloads are rejected (`400`).
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete architecture specification.
+
 ---
 
 ## 3. Demo Credentials
