@@ -110,7 +110,7 @@ public class UserService
         return MapToResponseDto(user);
     }
 
-    private static string ValidateFullName(string? fullName)
+    internal static string ValidateFullName(string? fullName)
     {
         if (string.IsNullOrWhiteSpace(fullName))
         {
@@ -126,7 +126,7 @@ public class UserService
         return trimmed;
     }
 
-    private static string ValidateAndNormalizeEmail(string? email)
+    internal static string ValidateAndNormalizeEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
         {
@@ -142,7 +142,7 @@ public class UserService
         return normalized;
     }
 
-    private static void ValidatePassword(string? password)
+    internal static void ValidatePassword(string? password)
     {
         if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
         {

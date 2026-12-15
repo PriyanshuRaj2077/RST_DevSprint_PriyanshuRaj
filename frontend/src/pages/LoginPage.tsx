@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../api/client';
 import { getHomePathForRole } from '../components/ProtectedRoute';
 import { useAuth } from '../context/AuthContext';
@@ -124,6 +124,13 @@ export default function LoginPage() {
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
+
+          <p className="auth-switch-row">
+            New student?{' '}
+            <Link to="/register" className="auth-switch-link">
+              Create an account
+            </Link>
+          </p>
         </section>
       </div>
     </div>

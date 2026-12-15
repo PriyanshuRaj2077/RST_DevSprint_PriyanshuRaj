@@ -7,6 +7,7 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  register: (fullName: string, email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
 }
 
@@ -56,13 +57,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const persistAuthSession = (data: LoginResponse): AuthUser => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
+    setToken(data.token);
+    setUser(data.user);
+    return data.user;
+  };
+
   const login = async (email: string, password: string): Promise<AuthUser> => {
     const res = await apiClient.post<LoginResponse>('/api/auth/login', { email, password });
-    localStorage.setItem(TOKEN_STORAGE_KEY, res.data.token);
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.data.user));
-    setToken(res.data.token);
-    setUser(res.data.user);
-    return res.data.user;
+    return persistAuthSession(res.data);
+  };
+
+  const register = async (fullName: string, email: string, password: string): Promise<AuthUser> => {
+    const res = await apiClient.post<LoginResponse>('/api/auth/register', {
+      fullName,
+      email,
+      password,
+    });
+    return persistAuthSession(res.data);
   };
 
   const logout = () => {
@@ -73,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

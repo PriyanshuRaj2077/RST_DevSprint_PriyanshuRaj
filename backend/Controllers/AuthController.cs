@@ -26,6 +26,14 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    [AllowAnonymous]
+    [HttpPost("register")]
+    public async Task<ActionResult<LoginResponseDto>> Register([FromBody] RegisterRequestDto request)
+    {
+        var response = await _authService.RegisterStudentAsync(request);
+        return StatusCode(StatusCodes.Status201Created, response);
+    }
+
     [Authorize]
     [HttpGet("me")]
     public async Task<ActionResult<AuthUserDto>> Me()

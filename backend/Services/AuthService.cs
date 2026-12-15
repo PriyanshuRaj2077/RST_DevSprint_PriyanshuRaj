@@ -46,6 +46,43 @@ public class AuthService
             throw new UnauthorizedException("Invalid email or password.");
         }
 
+        return BuildAuthResponse(user);
+    }
+
+    public async Task<LoginResponseDto> RegisterStudentAsync(RegisterRequestDto request)
+    {
+        var fullName = UserService.ValidateFullName(request.FullName);
+        var normalizedEmail = UserService.ValidateAndNormalizeEmail(request.Email);
+        UserService.ValidatePassword(request.Password);
+
+        var emailExists = await _db.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Email.ToLower() == normalizedEmail);
+
+        if (emailExists)
+        {
+            throw new ConflictException($"An account with email '{normalizedEmail}' already exists.");
+        }
+
+        var student = new User
+        {
+            Id = Guid.NewGuid(),
+            FullName = fullName,
+            Email = normalizedEmail,
+            Role = UserRole.Student,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        student.PasswordHash = _passwordHasher.HashPassword(student, request.Password);
+
+        _db.Users.Add(student);
+        await _db.SaveChangesAsync();
+
+        return BuildAuthResponse(student);
+    }
+
+    private LoginResponseDto BuildAuthResponse(User user)
+    {
         var (token, expiresAtUtc) = GenerateJwtToken(user);
 
         return new LoginResponseDto

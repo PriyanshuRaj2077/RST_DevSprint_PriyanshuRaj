@@ -54,6 +54,7 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 | Method | Path | Role | Description |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Public | Authenticate user and issue JWT |
+| `POST` | `/api/auth/register` | Public | Student-only self-registration (`Role` forced to `Student`; returns `201 Created` with JWT) |
 | `GET` | `/api/auth/me` | Authenticated | Get current authenticated user profile |
 
 ### User Management (`/api/users`)
@@ -140,6 +141,17 @@ Response (`200 OK`):
   }
 }
 ```
+
+### `POST /api/auth/register`
+Request (role cannot be specified — server forces `Student`):
+```json
+{
+  "fullName": "Neha Verma",
+  "email": "neha.verma@examsphere.dev",
+  "password": "Student@12345"
+}
+```
+Response (`201 Created`): returns the same `LoginResponseDto` JWT payload (`role: "Student"`).
 
 ### `POST /api/questions`
 Request:

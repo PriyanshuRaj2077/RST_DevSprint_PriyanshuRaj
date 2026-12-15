@@ -1292,3 +1292,21 @@ a {
   line-height: 20px;
   color: var(--color-body);
 }
+
+.auth-switch-row {
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-body);
+}
+
+.auth-switch-link {
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-switch-link:hover {
+  color: var(--color-positive-deep);
+}
