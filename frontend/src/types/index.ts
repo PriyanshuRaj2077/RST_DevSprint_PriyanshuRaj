@@ -4,7 +4,7 @@ export type AttemptStatus = 'InProgress' | 'Submitted' | 'TimedOut' | 'Evaluated
 export type ProctoringStrictnessLevel = 'Relaxed' | 'Standard' | 'Hardest' | 'Custom';
 export type FullscreenPolicy = 'Off' | 'WarnOnly' | 'HardLock';
 
-export interface ExamProctoringConfig {
+export interface ProctoringPolicyDto {
   strictnessLevel: ProctoringStrictnessLevel;
   enableCameraMonitoring: boolean;
   requireCameraToStart: boolean;
@@ -12,16 +12,6 @@ export interface ExamProctoringConfig {
   trackTabSwitch: boolean;
   blockCopyPaste: boolean;
   maxViolationsBeforeAutoSubmit: number | null;
-}
-
-export interface UpdateExamProctoringRequest {
-  strictnessLevel: ProctoringStrictnessLevel;
-  enableCameraMonitoring?: boolean;
-  requireCameraToStart?: boolean;
-  fullscreenPolicy?: FullscreenPolicy;
-  trackTabSwitch?: boolean;
-  blockCopyPaste?: boolean;
-  maxViolationsBeforeAutoSubmit?: number | null;
 }
 
 export interface AuthUser {
@@ -144,7 +134,7 @@ export interface ExamSummary {
   questionCount: number;
   assignedStudentCount: number;
   status: 'Upcoming' | 'Active' | 'Completed';
-  proctoring: ExamProctoringConfig;
+  proctoringPolicy: ProctoringPolicyDto;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -170,7 +160,7 @@ export interface UpsertExamRequest {
   durationMinutes: number | null;
   passingMarks: number;
   questionIds: string[];
-  proctoring?: UpdateExamProctoringRequest;
+  proctoringPolicy?: ProctoringPolicyDto;
 }
 
 export interface StudentLookup {
@@ -229,16 +219,13 @@ export interface StudentMyResult {
 
 export interface MonitoringEventResponse {
   id: string;
-  attemptId: string;
-  studentId: string;
   eventType: string;
   source: 'Browser' | 'Camera';
   isViolation: boolean;
-  details: string | null;
-  occurredAtUtc: string;
   violationCount: number;
-  maxViolationsBeforeAutoSubmit: number | null;
+  maxViolations: number | null;
   autoFinalized: boolean;
+  message: string | null;
 }
 
 export interface StudentMonitoringSummary {
@@ -255,8 +242,8 @@ export interface StudentMonitoringSummary {
   cameraMultipleFacesCount: number;
   cameraObstructedCount: number;
   cameraDisconnectedCount: number;
-  cameraSummaryCount: number;
-  violationCount: number;
+  totalCameraAlerts: number;
+  totalViolations: number;
   totalEvents: number;
 }
 
@@ -266,8 +253,8 @@ export interface MonitoringLogItem {
   studentId: string;
   studentName: string;
   email: string;
-  eventType: string;
   source: 'Browser' | 'Camera';
+  eventType: string;
   isViolation: boolean;
   occurredAtUtc: string;
   details: string | null;
@@ -279,13 +266,35 @@ export interface ExamMonitoringReport {
   logs: MonitoringLogItem[];
 }
 
+export interface StudentExamMonitoringStudentInfo {
+  studentId: string;
+  studentName: string;
+  email: string;
+  attemptId: string | null;
+  attemptStatus: AttemptStatus | null;
+  startedAtUtc: string | null;
+  submittedAtUtc: string | null;
+}
+
+export interface StudentExamMonitoringCounts {
+  tabSwitchCount: number;
+  windowBlurCount: number;
+  fullscreenExitCount: number;
+  copyPasteCount: number;
+  contextMenuCount: number;
+  cameraNoFaceCount: number;
+  cameraMultipleFacesCount: number;
+  cameraObstructedCount: number;
+  cameraDisconnectedCount: number;
+  cameraSummaryCount: number;
+  totalViolations: number;
+  totalEvents: number;
+}
+
 export interface StudentExamMonitoringDetail {
   disclaimer: string;
-  examId: string;
-  examTitle: string;
-  attemptId: string;
-  attemptStatus: AttemptStatus;
-  summary: StudentMonitoringSummary;
+  student: StudentExamMonitoringStudentInfo;
+  counts: StudentExamMonitoringCounts;
   logs: MonitoringLogItem[];
 }
 
@@ -339,7 +348,7 @@ export interface StudentExamListItem {
   attemptId: string | null;
   attemptStatus: AttemptStatus | null;
   windowStatus: 'Completed' | 'Active' | 'Upcoming' | 'Missed';
-  proctoring: ExamProctoringConfig;
+  proctoringPolicy: ProctoringPolicyDto;
 }
 
 export interface SavedAnswer {
@@ -358,7 +367,7 @@ export interface AttemptState {
   serverUtcNow: string;
   remainingSeconds: number;
   violationCount: number;
-  proctoring: ExamProctoringConfig;
+  proctoringPolicy: ProctoringPolicyDto;
   questions: QuestionStudent[];
   savedAnswers: SavedAnswer[];
 }

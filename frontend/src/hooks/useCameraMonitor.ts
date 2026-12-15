@@ -1,230 +1,309 @@
-import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FilesetResolver, FaceDetector } from '@mediapipe/tasks-vision';
 import apiClient from '../api/client';
 import type { MonitoringEventResponse } from '../types';
+
+export type CameraMonitorStatus = 'initializing' | 'active' | 'denied' | 'disconnected' | 'warning';
 
 interface UseCameraMonitorOptions {
   attemptId: string | undefined;
   enabled: boolean;
-  videoRef: RefObject<HTMLVideoElement | null>;
-  onSignalRecorded?: (res: MonitoringEventResponse) => void;
+  onServerAutoFinalized: () => void;
+  onCameraWarning: (msg: string) => void;
 }
 
 interface UseCameraMonitorResult {
-  cameraState: 'off' | 'initializing' | 'active' | 'error';
-  cameraStatusText: string;
-  lastSummary: string | null;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  cameraStatus: CameraMonitorStatus;
+  lastSummary: string;
+  retryCamera: () => void;
 }
 
-const DETECTION_INTERVAL_MS = 2000;
-const VIOLATION_COOLDOWN_MS = 10000;
-const HEARTBEAT_COOLDOWN_MS = 30000;
+const CHECK_INTERVAL_MS = 6000;
+const EVENT_COOLDOWN_MS = 12000;
+const SUMMARY_INTERVAL_MS = 60000;
 
 export function useCameraMonitor({
   attemptId,
   enabled,
-  videoRef,
-  onSignalRecorded,
+  onServerAutoFinalized,
+  onCameraWarning,
 }: UseCameraMonitorOptions): UseCameraMonitorResult {
-  const [cameraState, setCameraState] = useState<'off' | 'initializing' | 'active' | 'error'>('off');
-  const [cameraStatusText, setCameraStatusText] = useState('Camera monitoring disabled');
-  const [lastSummary, setLastSummary] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [cameraStatus, setCameraStatus] = useState<CameraMonitorStatus>('initializing');
+  const [lastSummary, setLastSummary] = useState('Initializing webcam...');
+  const [retryNonce, setRetryNonce] = useState(0);
 
-  const lastEventTimeRef = useRef<Record<string, number>>({});
-  const consecutiveNoFaceRef = useRef(0);
-  const callbackRef = useRef(onSignalRecorded);
-  callbackRef.current = onSignalRecorded;
+  const onAutoFinalizedRef = useRef(onServerAutoFinalized);
+  const onCameraWarningRef = useRef(onCameraWarning);
+  const lastSentByTypeRef = useRef<Record<string, number>>({});
+  const lastSummarySentAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    onAutoFinalizedRef.current = onServerAutoFinalized;
+  }, [onServerAutoFinalized]);
+
+  useEffect(() => {
+    onCameraWarningRef.current = onCameraWarning;
+  }, [onCameraWarning]);
+
+  const retryCamera = useCallback(() => {
+    setCameraStatus('initializing');
+    setLastSummary('Reconnecting webcam...');
+    setRetryNonce((n) => n + 1);
+  }, []);
+
+  const postCameraEvent = useCallback(
+    async (
+      eventType:
+        | 'CameraNoFace'
+        | 'CameraMultipleFaces'
+        | 'CameraObstructed'
+        | 'CameraDisconnected'
+        | 'CameraSummary',
+      details: string,
+      cooldownMs = EVENT_COOLDOWN_MS,
+    ) => {
+      if (!attemptId) return;
+
+      const now = Date.now();
+      const lastSent = lastSentByTypeRef.current[eventType] ?? 0;
+      if (now - lastSent < cooldownMs) {
+        return;
+      }
+      lastSentByTypeRef.current[eventType] = now;
+
+      try {
+        const res = await apiClient.post<MonitoringEventResponse>('/api/monitoring/events', {
+          attemptId,
+          eventType,
+          source: 'Camera',
+          details: details.slice(0, 500),
+        });
+
+        if (res.data.autoFinalized) {
+          onAutoFinalizedRef.current();
+        }
+      } catch {
+        // Best-effort camera text-summary logging should never break the active exam.
+      }
+    },
+    [attemptId],
+  );
 
   useEffect(() => {
     if (!enabled || !attemptId) {
-      setCameraState('off');
-      setCameraStatusText('Camera monitoring disabled');
       return;
     }
 
     let cancelled = false;
     let stream: MediaStream | null = null;
     let detector: FaceDetector | null = null;
-    let timerId: number | null = null;
+    let offlineFallbackLogged = false;
+    let consecutiveNoFace = 0;
+    let intervalId: number | null = null;
 
     const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 48;
+    canvas.width = 160;
+    canvas.height = 120;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-    const postCameraSummary = (eventType: string, plainTextSummary: string) => {
-      const cooldown = eventType === 'CameraSummary' ? HEARTBEAT_COOLDOWN_MS : VIOLATION_COOLDOWN_MS;
-      const now = Date.now();
-      const prev = lastEventTimeRef.current[eventType] ?? 0;
-      if (now - prev < cooldown) {
+    const analyzeFrame = () => {
+      if (cancelled || !ctx) return;
+      const videoEl = videoRef.current;
+      if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0) {
         return;
       }
-      lastEventTimeRef.current[eventType] = now;
-      setLastSummary(plainTextSummary);
 
-      // Strict Privacy Rule: send plain-text detection summaries ONLY (<= 500 chars), never images/blobs.
-      const safeDetails = plainTextSummary.slice(0, 500);
-      void apiClient
-        .post<MonitoringEventResponse>('/api/monitoring/events', {
-          attemptId,
-          eventType,
-          source: 'Camera',
-          details: safeDetails,
-        })
-        .then((res) => {
-          if (!cancelled) {
-            callbackRef.current?.(res.data);
-          }
-        })
-        .catch(() => {});
-    };
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-    const isFrameObstructed = (video: HTMLVideoElement): boolean => {
-      if (!ctx || video.videoWidth === 0 || video.videoHeight === 0) return false;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let totalBrightness = 0;
+      let sum = 0;
+      let sumSq = 0;
       const pixelCount = data.length / 4;
       for (let i = 0; i < data.length; i += 4) {
-        totalBrightness += (data[i] + data[i + 1] + data[i + 2]) / 3;
+        const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        sum += luma;
+        sumSq += luma * luma;
       }
-      const avgBrightness = totalBrightness / pixelCount;
-      return avgBrightness < 12;
+
+      const avgLuma = sum / pixelCount;
+      const variance = sumSq / pixelCount - avgLuma * avgLuma;
+
+      if (avgLuma < 18 || variance < 10) {
+        consecutiveNoFace = 0;
+        const msg = 'Camera lens appears covered or pitch dark.';
+        setCameraStatus('warning');
+        setLastSummary(msg);
+        onCameraWarningRef.current(msg);
+        void postCameraEvent('CameraObstructed', msg);
+        return;
+      }
+
+      if (detector) {
+        try {
+          const result = detector.detectForVideo(videoEl, performance.now());
+          const count = result.detections.length;
+
+          if (count === 0) {
+            consecutiveNoFace += 1;
+            if (consecutiveNoFace >= 2) {
+              const msg = 'No face detected in webcam frame for consecutive checks.';
+              setCameraStatus('warning');
+              setLastSummary(msg);
+              onCameraWarningRef.current('No face detected in webcam frame.');
+              void postCameraEvent('CameraNoFace', msg);
+            } else {
+              setLastSummary('Checking face presence...');
+            }
+          } else if (count > 1) {
+            consecutiveNoFace = 0;
+            const msg = `Multiple faces detected (${count} faces visible in webcam frame).`;
+            setCameraStatus('warning');
+            setLastSummary(msg);
+            onCameraWarningRef.current(msg);
+            void postCameraEvent('CameraMultipleFaces', msg);
+          } else {
+            consecutiveNoFace = 0;
+            setCameraStatus('active');
+            setLastSummary('1 face detected (Normal)');
+
+            const now = Date.now();
+            if (now - lastSummarySentAtRef.current >= SUMMARY_INTERVAL_MS) {
+              lastSummarySentAtRef.current = now;
+              void postCameraEvent(
+                'CameraSummary',
+                'Periodic camera check: 1 face detected normally.',
+                SUMMARY_INTERVAL_MS,
+              );
+            }
+          }
+          return;
+        } catch {
+          // Fall through cleanly if MediaPipe frame analysis encounters a runtime issue.
+        }
+      }
+
+      setCameraStatus('active');
+      setLastSummary('Camera active; basic lens-obstruction monitoring enabled (offline fallback).');
     };
 
-    const startCameraAndModel = async () => {
-      setCameraState('initializing');
-      setCameraStatusText('Initializing local BlazeFace monitor...');
+    const startCameraMonitor = async () => {
+      setCameraStatus('initializing');
+      setLastSummary('Requesting camera permission...');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (cancelled) return;
+        const msg = 'Webcam permission denied or stream disconnected.';
+        setCameraStatus('denied');
+        setLastSummary(msg);
+        onCameraWarningRef.current(msg);
+        void postCameraEvent('CameraDisconnected', msg);
+        return;
+      }
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+          video: { width: 320, height: 240, facingMode: 'user' },
           audio: false,
         });
-      } catch {
-        if (cancelled) return;
-        setCameraState('error');
-        setCameraStatusText('Camera unavailable or permission denied');
-        postCameraSummary(
-          'CameraDisconnected',
-          'Camera stream unavailable or permission denied on exam workspace.',
-        );
-        return;
-      }
 
-      if (cancelled) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-
-      const videoEl = videoRef.current;
-      if (videoEl) {
-        videoEl.srcObject = stream;
-        await videoEl.play().catch(() => {});
-      }
-
-      const [videoTrack] = stream.getVideoTracks();
-      if (videoTrack) {
-        videoTrack.addEventListener('ended', () => {
-          if (cancelled) return;
-          setCameraState('error');
-          setCameraStatusText('Camera disconnected');
-          postCameraSummary('CameraDisconnected', 'Camera video track disconnected during exam.');
-        });
-      }
-
-      try {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm',
-        );
-        detector = await FaceDetector.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
-          },
-          runningMode: 'VIDEO',
-          minDetectionConfidence: 0.5,
-        });
-      } catch {
-        // Fallback cleanly to liveness & obstruction checks if WASM/model CDN is unreachable
-        detector = null;
-      }
-
-      if (cancelled) return;
-
-      setCameraState('active');
-      setCameraStatusText(
-        detector ? 'Local AI face monitor active (no video uploaded)' : 'Local camera liveness monitor active',
-      );
-
-      timerId = window.setInterval(() => {
-        if (cancelled) return;
-        const currentVideo = videoRef.current;
-        if (!currentVideo || currentVideo.readyState < 2) return;
-
-        if (isFrameObstructed(currentVideo)) {
-          consecutiveNoFaceRef.current = 0;
-          postCameraSummary(
-            'CameraObstructed',
-            'Camera lens appears obstructed or frame is too dark.',
-          );
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
 
-        if (!detector) {
-          postCameraSummary(
-            'CameraSummary',
-            'Camera stream active and unobstructed (local brightness check).',
-          );
-          return;
+        const [videoTrack] = stream.getVideoTracks();
+        if (videoTrack) {
+          videoTrack.onended = () => {
+            if (cancelled) return;
+            const msg = 'Webcam permission denied or stream disconnected.';
+            setCameraStatus('disconnected');
+            setLastSummary(msg);
+            onCameraWarningRef.current(msg);
+            void postCameraEvent('CameraDisconnected', msg);
+          };
         }
 
-        const result = detector.detectForVideo(currentVideo, performance.now());
-        const faceCount = result.detections.length;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
 
-        if (faceCount === 0) {
-          consecutiveNoFaceRef.current += 1;
-          if (consecutiveNoFaceRef.current >= 2) {
-            postCameraSummary(
-              'CameraNoFace',
-              'No face detected in camera frame across consecutive checks.',
-            );
+        setCameraStatus('active');
+        setLastSummary('Camera active. Loading local face detector...');
+
+        try {
+          const vision = await FilesetResolver.forVisionTasks(
+            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm',
+          );
+          const created = await FaceDetector.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
+            },
+            runningMode: 'VIDEO',
+            minDetectionConfidence: 0.5,
+          });
+
+          if (cancelled) {
+            created.close();
+            return;
           }
-        } else if (faceCount > 1) {
-          consecutiveNoFaceRef.current = 0;
-          postCameraSummary(
-            'CameraMultipleFaces',
-            `Multiple faces detected (${faceCount} visible in frame).`,
-          );
-        } else {
-          consecutiveNoFaceRef.current = 0;
-          postCameraSummary(
-            'CameraSummary',
-            'Single face visible in frame (1 detected).',
-          );
+          detector = created;
+          setLastSummary('Local AI camera monitor active');
+        } catch {
+          if (!cancelled && !offlineFallbackLogged) {
+            offlineFallbackLogged = true;
+            const fallbackMsg =
+              'Camera active; basic lens-obstruction monitoring enabled (offline fallback).';
+            setLastSummary(fallbackMsg);
+            void postCameraEvent('CameraSummary', fallbackMsg);
+          }
         }
-      }, DETECTION_INTERVAL_MS);
+
+        if (!cancelled) {
+          intervalId = window.setInterval(analyzeFrame, CHECK_INTERVAL_MS);
+        }
+      } catch {
+        if (cancelled) return;
+        const msg = 'Webcam permission denied or stream disconnected.';
+        setCameraStatus('denied');
+        setLastSummary(msg);
+        onCameraWarningRef.current(msg);
+        void postCameraEvent('CameraDisconnected', msg);
+      }
     };
 
-    void startCameraAndModel();
+    void startCameraMonitor();
+
+    const videoElForCleanup = videoRef.current;
 
     return () => {
       cancelled = true;
-      if (timerId !== null) {
-        window.clearInterval(timerId);
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
       }
       if (detector) {
-        detector.close();
+        try {
+          detector.close();
+        } catch {
+          // Ignore close errors during unmount.
+        }
       }
       if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
+        stream.getTracks().forEach((track) => track.stop());
+      }
+      if (videoElForCleanup && videoElForCleanup.srcObject) {
+        videoElForCleanup.srcObject = null;
       }
     };
-  }, [attemptId, enabled, videoRef]);
+  }, [attemptId, enabled, postCameraEvent, retryNonce]);
 
   return {
-    cameraState,
-    cameraStatusText,
+    videoRef,
+    cameraStatus,
     lastSummary,
+    retryCamera,
   };
 }

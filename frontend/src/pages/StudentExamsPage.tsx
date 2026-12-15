@@ -37,21 +37,11 @@ export default function StudentExamsPage() {
     setStartingExamId(exam.examId);
 
     try {
-      if (exam.proctoring.requireCameraToStart) {
-        try {
-          const testStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          testStream.getTracks().forEach((t) => t.stop());
-        } catch {
-          setError('Camera permission is required before starting this examination.');
-          setStartingExamId(null);
-          return;
-        }
+      if (exam.proctoringPolicy.fullscreenPolicy !== 'Off') {
+        void document.documentElement.requestFullscreen().catch(() => {});
       }
 
       const res = await apiClient.post<AttemptState>(`/api/attempts/start/${exam.examId}`);
-      if (exam.proctoring.fullscreenPolicy !== 'Off') {
-        await document.documentElement.requestFullscreen().catch(() => {});
-      }
       navigate(`/student/attempt/${res.data.attemptId}`);
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to start examination.'));
@@ -126,13 +116,23 @@ export default function StudentExamsPage() {
               </div>
 
               <div className="badge-stack">
-                <span className="badge badge-neutral">Proctoring: {exam.proctoring.strictnessLevel}</span>
-                {exam.proctoring.fullscreenPolicy !== 'Off' && (
-                  <span className="badge badge-neutral">Fullscreen: {exam.proctoring.fullscreenPolicy}</span>
+                <span className="badge badge-neutral">Proctoring: {exam.proctoringPolicy.strictnessLevel}</span>
+                {exam.proctoringPolicy.fullscreenPolicy === 'HardLock' ? (
+                  <span className="badge badge-warning">Hard-Lock Fullscreen</span>
+                ) : (
+                  exam.proctoringPolicy.fullscreenPolicy === 'WarnOnly' && (
+                    <span className="badge badge-neutral">Fullscreen WarnOnly</span>
+                  )
                 )}
-                {exam.proctoring.enableCameraMonitoring && (
+                {exam.proctoringPolicy.trackTabSwitch && (
+                  <span className="badge badge-neutral">Tab Monitoring</span>
+                )}
+                {exam.proctoringPolicy.blockCopyPaste && (
+                  <span className="badge badge-neutral">Copy/Paste Blocked</span>
+                )}
+                {exam.proctoringPolicy.enableCameraMonitoring && (
                   <span className="badge badge-warning">
-                    {exam.proctoring.requireCameraToStart ? 'Camera Required' : 'Camera Summary Active'}
+                    {exam.proctoringPolicy.requireCameraToStart ? 'Camera Required' : 'Camera Summary Active'}
                   </span>
                 )}
               </div>
