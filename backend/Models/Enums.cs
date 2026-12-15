@@ -29,5 +29,10 @@ public enum ActivityEventType
     TabSwitched,
     WindowBlurred,
     ExamSubmitted,
-    ExamTimedOut
+    ExamTimedOut,
+    TabSwitch,
+    WindowBlur,
+    FullscreenExit,
+    CopyPaste,
+    ContextMenu
 }

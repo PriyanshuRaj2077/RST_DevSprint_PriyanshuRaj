@@ -32,6 +32,9 @@ builder.Services.AddScoped<QuestionService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<EvaluationService>();
 builder.Services.AddScoped<AttemptService>();
+builder.Services.AddScoped<ResultService>();
+builder.Services.AddScoped<MonitoringService>();
+builder.Services.AddScoped<DashboardService>();
 builder.Services.AddHostedService<ExamAutoFinalizerService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
