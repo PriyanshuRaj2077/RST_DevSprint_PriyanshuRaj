@@ -1,0 +1,67 @@
+# ExamSphere Architecture Specification
+
+## 1. Layered Backend Design
+
+ExamSphere follows a clean, thin-controller layered architecture on **.NET 10 ASP.NET Core Web API**:
+
+```text
+HTTP Request
+  -> ExceptionHandlingMiddleware (uniform { statusCode, message, errors } JSON)
+  -> Cors ("AllowFrontend": localhost:5173, localhost:3000)
+  -> Authentication & Authorization (JWT Bearer + OnTokenValidated IsActive DB check)
+  -> Controllers (thin route binding, claim extraction, HTTP status codes)
+  -> Services (business rules, role ownership scoping, validation, transactions)
+  -> AppDbContext (EF Core 10 + Npgsql PostgreSQL 18)
+```
+
+### Dependency Injection Registration (`backend/Program.cs`)
+- `AppDbContext` (`Scoped` via `AddDbContext` + `UseNpgsql`)
+- Domain Services (`Scoped`): `AuthService`, `UserService`, `SubjectService`, `QuestionService`, `ExamService`, `EvaluationService`, `AttemptService`, `ResultService`, `MonitoringService`, `DashboardService`
+- Hosted Background Worker (`Singleton` hosted service): `ExamAutoFinalizerService` creating isolated `IServiceScope` instances per tick/attempt via `IServiceScopeFactory`.
+
+---
+
+## 2. Security, RBAC & DTO Isolation
+
+- **Password Security:** All passwords are hashed with ASP.NET Identity `PasswordHasher<User>`. `UserResponseDto` and `AuthUserDto` explicitly omit `PasswordHash`.
+- **Active Account Enforcement:** `JwtBearerEvents.OnTokenValidated` verifies in PostgreSQL (`AsNoTracking()`) that the token's user still exists and has `IsActive == true`, failing deactivated tokens immediately.
+- **Role-Based Access Control:**
+  - `Admin`: Full user management, global dashboard analytics, all subjects/questions/exams/results/monitoring.
+  - `Examiner`: Subjects/questions authoring, plus exams/results/monitoring strictly scoped to `Examination.CreatedById == currentUserId` (`403 Forbidden` otherwise).
+  - `Student`: Assigned published exams, own in-progress attempts, own activity event logging, and own published results.
+- **Zero Answer-Key Leakage (`QuestionDtos.cs`):**
+  - `QuestionAdminDto` includes `Options[{ id, optionText, isCorrect, orderIndex }]` for Admin/Examiner endpoints only.
+  - `QuestionStudentDto` includes `Options[{ id, optionText, orderIndex }]` and strictly omits `IsCorrect` and `Explanation` on all student attempt endpoints.
+
+---
+
+## 3. Server-Side UTC Time Policy
+
+- All persisted timestamps use `DateTime.UtcNow` stored in PostgreSQL `timestamp with time zone`.
+- Frontend scheduling forms (`ExamsManagePage`) convert browser `datetime-local` inputs to UTC ISO-8601 strings (`new Date(val).toISOString()`) and format returned UTC timestamps in the user's local timezone (`toLocaleString()`).
+- On `POST /api/attempts/start/{examId}`, the server computes:
+  ```csharp
+  var durationEnd = exam.DurationMinutes > 0 ? now.AddMinutes(exam.DurationMinutes) : exam.EndTimeUtc;
+  var effectiveDeadline = durationEnd < exam.EndTimeUtc ? durationEnd : exam.EndTimeUtc;
+  ```
+- The student countdown (`StudentAttemptPage`) computes `serverOffsetMs = Date.parse(serverUtcNow) - Date.now()` to stay synchronized with server UTC time even if the client system clock drifts.
+
+---
+
+## 4. Dual-Layer Auto-Finalization & Concurrency Safety
+
+Expired attempts are finalized through two complementary layers calling `EvaluationService.FinalizeAndEvaluateAsync`:
+
+1. **Lazy Guard (Request-Time):** `GET /api/attempts/{attemptId}/state`, `PUT /api/attempts/{attemptId}/answers`, and `POST /api/attempts/start/{examId}` check `DateTime.UtcNow >= attempt.ExpiresAt` and immediately finalize expired attempts before responding.
+2. **Background Sweeper (`ExamAutoFinalizerService`):** A `PeriodicTimer` running every 15 seconds scans `ExamAttempts` where `Status == InProgress && ExpiresAt <= DateTime.UtcNow` and finalizes them even if the student closed the browser.
+3. **PostgreSQL Row-Lock & Transaction Safety:**
+   - `FinalizeAndEvaluateAsync` opens a database transaction and executes `SELECT 1 FROM "ExamAttempts" WHERE "Id" = {attemptId} FOR UPDATE`.
+   - Concurrent background and user requests serialize cleanly: auto-finalization returns the existing `ExamResult` idempotently when already finalized, while manual resubmission throws `ConflictException` (`409`).
+
+---
+
+## 5. Best-Effort Browser Monitoring Design
+
+- `useExamMonitor` attaches listeners while `attempt.status === "InProgress"` for `visibilitychange` (`TabSwitch`), `window.blur` (`WindowBlur`), `fullscreenchange` (`FullscreenExit`), `copy`/`paste` (`CopyPaste`), and `contextmenu` (`ContextMenu`) with a `1500ms` per-event cooldown.
+- The server stamps `OccurredAt = DateTime.UtcNow` and ignores any client-supplied timestamp.
+- **Explicit Disclaimer:** Browser monitoring relies on standard Web APIs and is **best-effort only** — surfaced in both API responses (`ExamMonitoringReportDto.disclaimer`) and the Examiner review UI as review signals rather than cryptographic proof of misconduct.
