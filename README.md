@@ -1,119 +1,225 @@
 # ExamSphere — Online Examination & Monitoring System
 
-ExamSphere is a full-stack online examination, auto-grading, and browser-activity review platform built with **.NET 10 ASP.NET Core Web API**, **PostgreSQL 18 + EF Core**, and **React + TypeScript + Vite**.
+ExamSphere is a full-stack online examination, automatic MCQ evaluation, and browser-activity review platform built with **.NET 10 ASP.NET Core Web API**, **PostgreSQL 18 + Entity Framework Core 10**, and **React 19 + TypeScript + Vite**. It supports three role-isolated portals (**Administrator**, **Examiner**, and **Student**) with server-authoritative UTC exam windows, automatic deadline finalization, configurable proctoring strictness, and student self-registration.
+
+**Documentation & API Suite:**
+- [API Documentation](docs/API-DOCUMENTATION.md)
+- [Database Schema & ER Diagram](docs/ER-DIAGRAM.md)
+- [Architecture Specification](docs/ARCHITECTURE.md)
+- [Local Setup & Cloud Hosting Guide](docs/HOW-TO-RUN.md)
+- [Postman Collection v2.1](docs/ExamSphere.postman_collection.json)
 
 ---
 
 ## 1. Problem Statement
 
-Educational institutions and technical assessment teams need an online examination platform that prevents client-side timer tampering, isolates answer keys from test-takers, recovers cleanly from browser refreshes or network drops, and surfaces exam integrity signals without fragile client-only enforcement.
+Educational institutions and technical assessment teams need an online examination platform that prevents client-side timer tampering, keeps answer keys isolated from test-takers, recovers cleanly from browser refreshes or network interruptions, and records integrity review signals without fragile client-only enforcement.
 
-ExamSphere solves this by enforcing UTC examination windows and per-attempt deadlines on the server, persisting every answer atomically in PostgreSQL, running a dual-layer (lazy + `BackgroundService`) auto-finalizer, supporting per-exam strictness controls (`Relaxed`, `Standard`, `Hardest`, `Custom`, `HardLock` fullscreen, max-violation auto-submit), and capturing best-effort browser + local in-browser camera text-summary signals (`<= 500` chars plain text only; zero image/video uploads).
-
-> **Monitoring Note:** Browser activity and local camera face-detection monitoring are **best-effort only** and provide review signals for Examiners and Administrators rather than cryptographic proctoring guarantees.
+ExamSphere solves these challenges by:
+- Enforcing role-based access control (**Admin**, **Examiner**, **Student**) with active-account database checks on every JWT-authenticated request.
+- Validating examination start/end windows and per-attempt deadlines strictly using server UTC timestamps, backed by dual-layer (lazy request-time + 15-second `BackgroundService`) auto-finalization.
+- Separating admin/examiner DTOs from student attempt DTOs so `IsCorrect` and answer explanations never leak during active tests.
+- Providing instant MCQ auto-grading, configurable auto-publish vs. manual result release, optional student question-by-question breakdown review, and best-effort browser, camera text-summary, and speech-band audio monitoring signals for post-exam review.
 
 ---
 
 ## 2. Tech Stack Used
 
-- **Backend:** .NET 10 (`net10.0`) ASP.NET Core Web API, Entity Framework Core 10, `Npgsql.EntityFrameworkCore.PostgreSQL`
-- **Database:** PostgreSQL 18 (`examsphere`, 11 normalized tables, `uuid` PKs, string-converted enums)
-- **Authentication & RBAC:** JWT Bearer (`Microsoft.AspNetCore.Authentication.JwtBearer`), ASP.NET `PasswordHasher<User>`, role-scoped policies (`Admin`, `Examiner`, `Student`)
-- **Frontend:** React 19, TypeScript, Vite, Axios, React Router, `@mediapipe/tasks-vision` (local in-browser BlazeFace text-summary detector), left-sidebar UI styled with `DESIGN.md` tokens
-- **API Tooling:** Swashbuckle OpenAPI / Swagger UI (`10.1.0`) & Postman Collection v2.1 (`docs/ExamSphere.postman_collection.json`)
+| Layer | Technology | Purpose |
+|---|---|---|
+| **Backend API** | C# · `.NET 10` (`net10.0`) ASP.NET Core Web API | REST controllers, layered services, centralized error middleware, background auto-finalizer |
+| **ORM & Database** | Entity Framework Core `10.0.0` · `Npgsql.EntityFrameworkCore.PostgreSQL` · PostgreSQL 18 | Relational persistence across 11 tables, EF migrations, transactional row locking (`FOR UPDATE`) |
+| **Auth & Security** | `Microsoft.AspNetCore.Authentication.JwtBearer` `10.0.0` · ASP.NET Identity `PasswordHasher<User>` | HS256 JWT authentication, salted password hashing, role + ownership RBAC |
+| **Frontend** | React `19.3` · TypeScript · Vite `8.4` · Axios · React Router `7` | Role-scoped SPA with left-sidebar navigation, local-timezone rendering, and `F5` attempt recovery |
+| **Client Proctoring** | Browser DOM Events · `@mediapipe/tasks-vision` · Web Audio API | Best-effort tab/focus/fullscreen/clipboard tracking, local face-count text summaries, speech detection |
+| **API Docs & Testing** | Swashbuckle OpenAPI / Swagger UI `10.1.0` · Postman Collection v2.1 | Interactive OpenAPI explorer and automated positive/negative verification suite |
 
 ---
 
 ## 3. Demo Credentials
 
-Seeded automatically on first startup by `DbSeeder`:
+Seeded automatically on startup by [`DbSeeder.cs`](backend/Data/DbSeeder.cs):
 
 | Role | Email | Password | Capabilities |
 |---|---|---|---|
-| **Admin** | `admin@examsphere.dev` | `Admin@12345` | Manage users, global dashboard, all subjects/questions/exams/reviews |
-| **Examiner** | `examiner@examsphere.dev` | `Examiner@12345` | Manage subjects/MCQs, schedule own exams, assign students, review results/logs |
-| **Student 1** | `student1@examsphere.dev` | `Student@12345` | Take assigned published exams, auto-save answers, view published results |
-| **Student 2** | `student2@examsphere.dev` | `Student@12345` | Take assigned published exams, auto-save answers, view published results |
+| **Administrator** (`Admin`) | `admin@examsphere.dev` | `Admin@12345` | Full user CRUD & deactivation, global dashboard metrics, all subjects, MCQs, exams, results, and monitoring logs |
+| **Examiner** | `examiner@examsphere.dev` | `Examiner@12345` | Create/manage subjects & 4-option MCQs, schedule & publish own exams, configure strictness/review toggles, assign students, review results/logs |
+| **Student 1** | `student1@examsphere.dev` | `Student@12345` | Take assigned active exams, save/clear answers, submit attempts, and view published results & question breakdowns |
+| **Student 2** | `student2@examsphere.dev` | `Student@12345` | Take assigned active exams, save/clear answers, submit attempts, and view published results & question breakdowns |
+
+*(Students can also self-register via `/register` / `POST /api/auth/register`.)*
 
 ---
 
 ## 4. Installation Steps
 
 ### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (`global.json` pins `10.0.405`) + `dotnet-ef` (`10.0.0`)
-- [PostgreSQL 18](https://www.postgresql.org/) running locally on port `5432`
-- [Node.js 20+](https://nodejs.org/) & `npm`
+- [.NET 10 SDK](https://dotnet.microsoft.com/) (`global.json` pins `10.0.405`)
+- EF Core CLI: `dotnet tool install --global dotnet-ef --version 10.0.0`
+- [PostgreSQL 18](https://www.postgresql.org/) running locally on `localhost:5432`
+- [Node.js 22+](https://nodejs.org/) & `npm`
 
-### 1) Create PostgreSQL Database
-```bash
-psql -h localhost -p 5432 -U postgres -c "CREATE DATABASE examsphere;"
-```
+### Step-by-Step Setup
 
-### 2) Configure Environment
-Copy [`backend/.env.example`](./backend/.env.example) / [`backend-env-example.env`](./backend-env-example.env) and create `backend/appsettings.Development.json` (gitignored) with your PostgreSQL connection string and a 32+ character JWT secret. See [docs/HOW-TO-RUN.md](./docs/HOW-TO-RUN.md) for the full configuration snippet.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/PriyanshuRaj2077/RST_DevSprint_PriyanshuRaj.git
+   cd RST_DevSprint_PriyanshuRaj
+   ```
 
-### 3) Apply Migrations & Run Backend
-```bash
-dotnet restore backend/ExamSphere.Api.csproj
-dotnet ef database update --project backend/ExamSphere.Api.csproj
-dotnet run --project backend/ExamSphere.Api.csproj --urls http://localhost:5000
-```
-Swagger UI: `http://localhost:5000/swagger/index.html`
+2. **Create the local PostgreSQL database:**
+   ```bash
+   psql -h localhost -p 5432 -U postgres -c "CREATE DATABASE examsphere;"
+   ```
 
-### 4) Run Frontend
-```bash
-cd frontend
-npm install
-npm run dev -- --port 5173
-```
-Web UI: `http://localhost:5173`
+3. **Configure environment variables / development settings:**
+   - Copy [`backend-env-example.env`](backend-env-example.env) (or [`backend/.env.example`](backend/.env.example)) and [`frontend-env-example.env`](frontend-env-example.env) (or [`frontend/.env.example`](frontend/.env.example)).
+   - Create `backend/appsettings.Development.json` (gitignored) with your PostgreSQL connection string and a 32+ character `Jwt:Secret`, or export `DATABASE_CONNECTION_STRING` and `JWT_SECRET`.
+
+4. **Apply EF Core migrations and run the backend:**
+   ```bash
+   dotnet restore backend/ExamSphere.Api.csproj
+   dotnet ef database update --project backend/ExamSphere.Api.csproj
+   dotnet run --project backend/ExamSphere.Api.csproj --urls http://localhost:5000
+   ```
+   - Backend API: `http://localhost:5000`
+   - Swagger UI: `http://localhost:5000/swagger/index.html`
+
+5. **Run the frontend:**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev -- --port 5173
+   ```
+   - Web UI: `http://localhost:5173`
+
+For environment variable details, cloud hosting (Neon + Render + Cloudflare/Vercel), and troubleshooting tips, see [docs/HOW-TO-RUN.md](docs/HOW-TO-RUN.md).
 
 ---
 
 ## 5. API Endpoints
 
-All endpoints return uniform error JSON `{ "statusCode", "message", "errors" }` via `ExceptionHandlingMiddleware`. See the complete specification in [docs/API-DOCUMENTATION.md](./docs/API-DOCUMENTATION.md) and the executable suite in [docs/ExamSphere.postman_collection.json](./docs/ExamSphere.postman_collection.json).
+Protected endpoints require the HTTP header:
+```http
+Authorization: Bearer <jwt_token>
+```
 
 | Group | Endpoints | Access |
 |---|---|---|
-| **Authentication** | `POST /api/auth/login`, `GET /api/auth/me` | Public / Authenticated |
+| **Authentication** | `POST /api/auth/login`, `POST /api/auth/register`, `GET /api/auth/me` | Public / Authenticated |
 | **Users** | `GET /api/users`, `POST /api/users`, `PUT /api/users/{id}`, `PATCH /api/users/{id}/deactivate` | `Admin` |
 | **Subjects** | `GET /api/subjects`, `POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` | `Admin`, `Examiner` |
 | **Questions** | `GET /api/questions`, `GET /api/questions/{id}`, `POST /api/questions`, `PUT /api/questions/{id}`, `DELETE /api/questions/{id}` | `Admin`, `Examiner` |
 | **Examinations** | `GET /api/exams`, `GET /api/exams/students`, `GET /api/exams/{id}`, `POST /api/exams`, `PUT /api/exams/{id}`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/publish-results`, `PATCH /api/exams/{id}/answer-review`, `PATCH /api/exams/{id}/proctoring`, `POST /api/exams/{id}/assign` | `Admin`, `Examiner` |
-| **Attempts & Answers** | `GET /api/student/exams`, `POST /api/attempts/start/{examId}`, `GET /api/attempts/{attemptId}/state`, `PUT /api/attempts/{attemptId}/answers`, `POST /api/attempts/{attemptId}/submit` | `Student` |
+| **Student Exams & Attempts** | `GET /api/student/exams`, `POST /api/attempts/start/{examId}`, `GET /api/attempts/{attemptId}/state`, `POST /api/attempts/{attemptId}/submit` | `Student` |
+| **Answers** | `PUT /api/attempts/{attemptId}/answers` | `Student` |
 | **Results** | `GET /api/results/my`, `GET /api/results/my/{examId}`, `GET /api/results/exam/{examId}` | `Student` / `Admin`, `Examiner` |
-| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/monitoring/exam/{examId}/student/{studentId}`, `GET /api/dashboard/summary`, `GET /health` | `Student` / `Admin`, `Examiner` / Public |
+| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/monitoring/exam/{examId}/student/{studentId}`, `GET /api/dashboard/summary` | `Student` / `Admin`, `Examiner` |
+| **Health** | `GET /health` | Public |
+
+### Sample Login Request & Response (`POST /api/auth/login`)
+Request:
+```json
+{
+  "email": "student1@examsphere.dev",
+  "password": "Student@12345"
+}
+```
+Response (`200 OK`):
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresAtUtc": "2026-12-15T12:30:00Z",
+  "user": {
+    "id": "fa45c25c-da6f-4cc0-b9b5-854ce9c362a6",
+    "fullName": "Aarav Sharma",
+    "email": "student1@examsphere.dev",
+    "role": "Student"
+  }
+}
+```
+
+### Sample Start/Resume Attempt Response (`POST /api/attempts/start/{examId}`)
+```json
+{
+  "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
+  "examId": "eb031a3a-8861-49ca-bd1f-8e813e0990b2",
+  "examTitle": "Database & .NET Core Assessment",
+  "status": "InProgress",
+  "effectiveDeadlineUtc": "2026-12-15T07:05:18Z",
+  "serverUtcNow": "2026-12-15T06:35:18Z",
+  "remainingSeconds": 1800,
+  "violationCount": 0,
+  "questions": [
+    {
+      "id": "c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4",
+      "text": "Which PostgreSQL constraint guarantees distinct values?",
+      "difficulty": "Easy",
+      "marks": 2,
+      "orderIndex": 1,
+      "options": [
+        { "id": "b3bf1e61-0fed-44d0-b69a-23a6c72d3800", "optionText": "UNIQUE", "orderIndex": 1 }
+      ]
+    }
+  ],
+  "savedAnswers": []
+}
+```
+
+Full request/response schemas and error specifications: [docs/API-DOCUMENTATION.md](docs/API-DOCUMENTATION.md) · Automated test suite: [docs/ExamSphere.postman_collection.json](docs/ExamSphere.postman_collection.json).
 
 ---
 
 ## 6. Screenshots
 
-UI screenshots (stored under `docs/screenshots/`):
+### Login & Registration Entry
+![ExamSphere Login Screen](docs/screenshots/login.png)
+Role-agnostic institutional sign-in screen with Student self-registration navigation (`/register`).
 
-- **Login & Demo Accounts:** [docs/screenshots/login.png](./docs/screenshots/login.png)
-- **Admin / Examiner Dashboard:** [docs/screenshots/dashboard.png](./docs/screenshots/dashboard.png)
-- **MCQ & Exam Builder:** [docs/screenshots/exam-builder.png](./docs/screenshots/exam-builder.png)
-- **Student Exam Workspace & Timer:** [docs/screenshots/student-exam.png](./docs/screenshots/student-exam.png)
-- **Results & Monitoring Review:** [docs/screenshots/monitoring-review.png](./docs/screenshots/monitoring-review.png)
+### Admin Platform Overview Dashboard
+![ExamSphere Admin Dashboard](docs/screenshots/dashboard.png)
+Administrator portal displaying live user counts, examination windows, browser/audio/camera monitoring signal totals, and exam participation outcomes.
+
+### Examination Scheduler & Proctoring Configuration
+![ExamSphere Examination Builder](docs/screenshots/exam-builder.png)
+Admin/Examiner exam scheduling interface with local-to-UTC window inputs, auto-publish and answer-review toggles, and granular proctoring strictness presets.
+
+### Student Examination Portal
+![ExamSphere Student Examinations Portal](docs/screenshots/student-exam.png)
+Student portal listing assigned examinations with local-timezone schedule windows, proctoring policy badges, completion badges, and server-gated launch actions.
+
+### Examiner Results & Activity Review
+![ExamSphere Monitoring & Results Review](docs/screenshots/monitoring-review.png)
+Examiner review console displaying student scores, best-effort monitoring notice, and clickable per-student browser, audio, and camera activity summaries.
 
 ---
 
 ## 7. Database Schema
 
-ExamSphere uses **11 normalized PostgreSQL tables** (managed via 4 EF Core migrations) with `uuid` primary keys, string-stored enums, unique composite constraints, per-exam strictness/answer-review controls (`AllowAnswerReview`), and `DeleteBehavior.Restrict` across user and cross-aggregate foreign keys (`Cascade` only on `Question -> QuestionOptions` and `Examination -> ExamQuestions`):
+ExamSphere uses **11 normalized PostgreSQL tables** managed across 4 EF Core migrations (`uuid` primary keys, string-converted enums, `timestamp with time zone` UTC columns, `Cascade` delete only on `Question -> QuestionOptions` and `Examination -> ExamQuestions`, and `Restrict` delete rules elsewhere):
 
-`Users` · `Subjects` · `Questions` · `QuestionOptions` · `Examinations` · `ExamQuestions` · `ExamAssignments` · `ExamAttempts` · `StudentAnswers` · `ExamResults` · `ExamActivityLogs`
+- `Users` — accounts, salted password hashes, `Admin`/`Examiner`/`Student` roles, and active flag (`UNIQUE Email`)
+- `Subjects` — subject catalog (`UNIQUE Name`)
+- `Questions` — subject-linked MCQs with difficulty (`Easy`/`Medium`/`Hard`), marks, and explanations
+- `QuestionOptions` — 4 ordered options per MCQ with `IsCorrect` kept strictly server-side during attempts
+- `Examinations` — UTC start/end windows, optional duration, passing/total marks, `IsPublished`, `ResultsPublished`, `AllowAnswerReview`, and 7 proctoring policy columns
+- `ExamQuestions` — ordered composite join `(ExamId, QuestionId)` linking questions to exams
+- `ExamAssignments` — student-to-exam assignment records (`UNIQUE (ExamId, StudentId)`)
+- `ExamAttempts` — per-student attempt tracking (`UNIQUE (ExamId, StudentId)`), server `ExpiresAt` deadline, and `Status`
+- `StudentAnswers` — idempotent answer persistence supporting option selection or clearing (`UNIQUE (AttemptId, QuestionId)`)
+- `ExamResults` — transactional evaluation results (`UNIQUE AttemptId`), scores, percentage, and pass/fail outcome
+- `ExamActivityLogs` — server-timestamped browser, Web Audio, and camera text-summary logs (`Details` max 500 chars; indexed on `(ExamId, StudentId, OccurredAt)`)
 
-Full Mermaid ER diagram and column specifications: [docs/ER-DIAGRAM.md](./docs/ER-DIAGRAM.md)
-Architecture & concurrency documentation: [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+Full Mermaid ER diagram and column specifications: [docs/ER-DIAGRAM.md](docs/ER-DIAGRAM.md).
 
 ---
 
 ## 8. Future Improvements
 
-- Automated unit & integration test suite (`xUnit` + Testcontainers for PostgreSQL)
-- Support for descriptive/subjective questions with rubric-based Examiner manual grading
-- Question randomization / per-student option shuffling seeded deterministically per attempt
-- Exportable CSV/PDF scorecards and audit reports for Examiners
-- Optional SignalR live proctoring dashboard for real-time active attempt status
+- Subjective, short-answer, and automated code-execution question types with rubric-assisted Examiner grading
+- Per-student question order randomization and option shuffling seeded deterministically per attempt
+- Batch CSV / Excel student enrollment and exportable PDF/CSV scorecards and audit reports
+- Redis distributed caching and API rate limiting for large concurrent cohorts
+- Real-time SignalR proctor dashboard streaming active attempt heartbeats and live integrity alerts
+
+> **Monitoring Note:** Client-side browser, Web Audio (`AudioNoiseDetected`), and local MediaPipe camera signals (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `Camera*`) serve strictly as **best-effort review indicators** rather than absolute cheat prevention; no audio or image blobs are ever stored or uploaded.
