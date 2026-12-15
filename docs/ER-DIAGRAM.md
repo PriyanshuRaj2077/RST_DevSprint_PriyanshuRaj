@@ -86,6 +86,7 @@ erDiagram
         integer PassingMarks
         boolean IsPublished
         boolean ResultsPublished
+        boolean AllowAnswerReview
         varchar_32 StrictnessLevel
         boolean EnableCameraMonitoring
         boolean RequireCameraToStart
@@ -220,7 +221,8 @@ erDiagram
 | `TotalMarks` | `integer` | `NOT NULL` | Auto-summed from attached `Questions.Marks` |
 | `PassingMarks` | `integer` | `NOT NULL` | `0 <= PassingMarks <= TotalMarks` |
 | `IsPublished` | `boolean` | `NOT NULL` | Visible to assigned students when `true` |
-| `ResultsPublished` | `boolean` | `NOT NULL` | Controls student result visibility |
+| `ResultsPublished` | `boolean` | `NOT NULL` | Controls student result visibility (can be auto-enabled at creation or toggled later) |
+| `AllowAnswerReview` | `boolean` | `NOT NULL` | Default `true`; allows students to inspect right/wrong questions once results are published |
 | `StrictnessLevel` | `character varying(32)` | `NOT NULL` | `Relaxed`, `Standard`, `Hardest`, `Custom` |
 | `EnableCameraMonitoring` | `boolean` | `NOT NULL` | Enables local browser camera text-summary monitor |
 | `RequireCameraToStart` | `boolean` | `NOT NULL` | Locks questions until webcam permission is active |

@@ -80,10 +80,10 @@ All endpoints return uniform error JSON `{ "statusCode", "message", "errors" }` 
 | **Users** | `GET /api/users`, `POST /api/users`, `PUT /api/users/{id}`, `PATCH /api/users/{id}/deactivate` | `Admin` |
 | **Subjects** | `GET /api/subjects`, `POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` | `Admin`, `Examiner` |
 | **Questions** | `GET /api/questions`, `GET /api/questions/{id}`, `POST /api/questions`, `PUT /api/questions/{id}`, `DELETE /api/questions/{id}` | `Admin`, `Examiner` |
-| **Examinations** | `GET /api/exams`, `GET /api/exams/students`, `GET /api/exams/{id}`, `POST /api/exams`, `PUT /api/exams/{id}`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/publish-results`, `PATCH /api/exams/{id}/proctoring`, `POST /api/exams/{id}/assign` | `Admin`, `Examiner` |
+| **Examinations** | `GET /api/exams`, `GET /api/exams/students`, `GET /api/exams/{id}`, `POST /api/exams`, `PUT /api/exams/{id}`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/publish-results`, `PATCH /api/exams/{id}/answer-review`, `PATCH /api/exams/{id}/proctoring`, `POST /api/exams/{id}/assign` | `Admin`, `Examiner` |
 | **Attempts & Answers** | `GET /api/student/exams`, `POST /api/attempts/start/{examId}`, `GET /api/attempts/{attemptId}/state`, `PUT /api/attempts/{attemptId}/answers`, `POST /api/attempts/{attemptId}/submit` | `Student` |
-| **Results** | `GET /api/results/my`, `GET /api/results/exam/{examId}` | `Student` / `Admin`, `Examiner` |
-| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/monitoring/exam/{examId}/student/{studentId}`, `GET /api/dashboard/summary` | `Student` / `Admin`, `Examiner` |
+| **Results** | `GET /api/results/my`, `GET /api/results/my/{examId}`, `GET /api/results/exam/{examId}` | `Student` / `Admin`, `Examiner` |
+| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/monitoring/exam/{examId}/student/{studentId}`, `GET /api/dashboard/summary`, `GET /health` | `Student` / `Admin`, `Examiner` / Public |
 
 ---
 
@@ -101,7 +101,7 @@ UI screenshots (stored under `docs/screenshots/`):
 
 ## 7. Database Schema
 
-ExamSphere uses **11 normalized PostgreSQL tables** with `uuid` primary keys, string-stored enums, unique composite constraints, and `DeleteBehavior.Restrict` across user and cross-aggregate foreign keys (`Cascade` only on `Question -> QuestionOptions` and `Examination -> ExamQuestions`):
+ExamSphere uses **11 normalized PostgreSQL tables** (managed via 4 EF Core migrations) with `uuid` primary keys, string-stored enums, unique composite constraints, per-exam strictness/answer-review controls (`AllowAnswerReview`), and `DeleteBehavior.Restrict` across user and cross-aggregate foreign keys (`Cascade` only on `Question -> QuestionOptions` and `Examination -> ExamQuestions`):
 
 `Users` · `Subjects` · `Questions` · `QuestionOptions` · `Examinations` · `ExamQuestions` · `ExamAssignments` · `ExamAttempts` · `StudentAnswers` · `ExamResults` · `ExamActivityLogs`
 

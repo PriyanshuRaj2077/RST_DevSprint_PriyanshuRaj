@@ -45,6 +45,11 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 
 ## 3. Complete Endpoint Reference
 
+### System Health (`/health`)
+| Method | Path | Role | Description |
+|---|---|---|---|
+| `GET` | `/health` | Public | Lightweight container health check returning `{ "status": "ok", "utc": "..." }` |
+
 ### Authentication (`/api/auth`)
 | Method | Path | Role | Description |
 |---|---|---|---|
@@ -82,10 +87,11 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 | `GET` | `/api/exams` | `Admin,Examiner` | List exams (Examiners scoped to own exams) with `Upcoming`/`Active`/`Completed` status |
 | `GET` | `/api/exams/students` | `Admin,Examiner` | List active `Student` accounts for assignment |
 | `GET` | `/api/exams/{id}` | `Admin,Examiner` | Get full exam details, questions, and assigned students |
-| `POST` | `/api/exams` | `Admin,Examiner` | Schedule exam with UTC window, duration, and auto-computed `totalMarks` |
-| `PUT` | `/api/exams/{id}` | `Admin,Examiner` | Update exam schedule and attached questions |
+| `POST` | `/api/exams` | `Admin,Examiner` | Schedule exam with UTC window, duration, optional `resultsPublished`, `allowAnswerReview`, `proctoringPolicy`, and auto-computed `totalMarks` |
+| `PUT` | `/api/exams/{id}` | `Admin,Examiner` | Update exam schedule, `resultsPublished`, `allowAnswerReview`, `proctoringPolicy`, and attached questions |
 | `PATCH` | `/api/exams/{id}/publish` | `Admin,Examiner` | Toggle `isPublished` (`400` if 0 questions attached) |
 | `PATCH` | `/api/exams/{id}/publish-results` | `Admin,Examiner` | Toggle `resultsPublished` |
+| `PATCH` | `/api/exams/{id}/answer-review` | `Admin,Examiner` | Toggle `allowAnswerReview` (permits student question-by-question breakdown once published) |
 | `PATCH` | `/api/exams/{id}/proctoring` | `Admin,Examiner` | Configure strictness preset (`Relaxed`, `Standard`, `Hardest`, `Custom`), camera flags, fullscreen policy, and `maxViolationsBeforeAutoSubmit` |
 | `POST` | `/api/exams/{id}/assign` | `Admin,Examiner` | Idempotently assign active students (`{ "studentIds": [...] }`) |
 
@@ -101,7 +107,8 @@ All handled exceptions (`ExceptionHandlingMiddleware`) return uniform camelCase 
 ### Results, Monitoring & Dashboard (`/api/results`, `/api/monitoring`, `/api/dashboard`)
 | Method | Path | Role | Description |
 |---|---|---|---|
-| `GET` | `/api/results/my` | `Student` | Return current student's published exam results |
+| `GET` | `/api/results/my` | `Student` | Return current student's published exam results (`correctCount`, `wrongCount`, `unansweredCount`, `allowAnswerReview`) |
+| `GET` | `/api/results/my/{examId}` | `Student` | Return question-by-question result breakdown (`Correct`/`Wrong`/`Unanswered`, chosen vs. correct option, explanation) when `resultsPublished == true` and `allowAnswerReview == true` (`403` otherwise) |
 | `GET` | `/api/results/exam/{examId}` | `Admin,Examiner` | Exam pass/fail summary and per-student result rows |
 | `POST` | `/api/monitoring/events` | `Student` | Log browser/camera event (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary`; plain-text summaries only, max 500 chars for camera) |
 | `GET` | `/api/monitoring/exam/{examId}` | `Admin,Examiner` | Best-effort monitoring summary per student and chronological log |
@@ -163,6 +170,8 @@ Request:
   "scheduledEndUtc": "2026-12-15T10:30:00.000Z",
   "durationMinutes": 30,
   "passingMarks": 6,
+  "resultsPublished": false,
+  "allowAnswerReview": true,
   "questionIds": ["c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4"],
   "proctoringPolicy": {
     "strictnessLevel": "Standard",
@@ -232,6 +241,7 @@ Response (`200 OK` — zero `isCorrect` fields):
 ```
 
 ### `PUT /api/attempts/{attemptId}/answers`
+*(Pass `"selectedOptionId": null` to clear / deselect an existing answer.)*
 Request:
 ```json
 {
@@ -245,6 +255,45 @@ Response (`200 OK`):
   "questionId": "c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4",
   "selectedOptionId": "b3bf1e61-0fed-44d0-b69a-23a6c72d3800",
   "savedAtUtc": "2026-12-15T06:36:00Z"
+}
+```
+
+### `GET /api/results/my/{examId}`
+Response (`200 OK` — returned only when `resultsPublished == true` and `allowAnswerReview == true`):
+```json
+{
+  "examId": "eb031a3a-8861-49ca-bd1f-8e813e0990b2",
+  "attemptId": "42397d76-5b53-4353-9d58-a2766af890b5",
+  "examTitle": "Database & .NET Core Assessment",
+  "subjectName": "Database & .NET Fundamentals",
+  "obtainedMarks": 8,
+  "totalMarks": 10,
+  "passingMarks": 6,
+  "percentage": 80.00,
+  "isPassed": true,
+  "correctCount": 4,
+  "wrongCount": 1,
+  "unansweredCount": 0,
+  "attemptStatus": "Submitted",
+  "evaluatedAtUtc": "2026-12-15T07:05:18Z",
+  "questions": [
+    {
+      "questionId": "c4b5f6f7-2b22-42b0-9f89-3bc22171f2f4",
+      "orderIndex": 1,
+      "text": "Which PostgreSQL constraint guarantees distinct values?",
+      "difficulty": "Easy",
+      "marks": 2,
+      "awardedMarks": 0,
+      "status": "Wrong",
+      "selectedOptionId": "a1111111-0000-0000-0000-000000000002",
+      "correctOptionId": "b3bf1e61-0fed-44d0-b69a-23a6c72d3800",
+      "explanation": "A UNIQUE constraint enforces distinctness across rows.",
+      "options": [
+        { "id": "b3bf1e61-0fed-44d0-b69a-23a6c72d3800", "optionText": "UNIQUE", "orderIndex": 1, "isCorrect": true, "isSelected": false },
+        { "id": "a1111111-0000-0000-0000-000000000002", "optionText": "CHECK", "orderIndex": 2, "isCorrect": false, "isSelected": true }
+      ]
+    }
+  ]
 }
 ```
 

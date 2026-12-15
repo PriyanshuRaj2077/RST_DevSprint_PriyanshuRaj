@@ -7,11 +7,11 @@ ExamSphere follows a clean, thin-controller layered architecture on **.NET 10 AS
 ```text
 HTTP Request
   -> ExceptionHandlingMiddleware (uniform { statusCode, message, errors } JSON)
-  -> Cors ("AllowFrontend": localhost:5173, localhost:3000)
+  -> Cors ("AllowFrontend": ALLOWED_ORIGINS env var + local dev origins)
   -> Authentication & Authorization (JWT Bearer + OnTokenValidated IsActive DB check)
-  -> Controllers (thin route binding, claim extraction, HTTP status codes)
+  -> Controllers (thin route binding, claim extraction, HTTP status codes) + GET /health
   -> Services (business rules, role ownership scoping, validation, transactions)
-  -> AppDbContext (EF Core 10 + Npgsql PostgreSQL 18)
+  -> AppDbContext (EF Core 10 + Npgsql PostgreSQL 18; auto-migrated & seeded on startup)
 ```
 
 ### Dependency Injection Registration (`backend/Program.cs`)
@@ -29,9 +29,10 @@ HTTP Request
   - `Admin`: Full user management, global dashboard analytics, all subjects/questions/exams/results/monitoring.
   - `Examiner`: Subjects/questions authoring, plus exams/results/monitoring strictly scoped to `Examination.CreatedById == currentUserId` (`403 Forbidden` otherwise).
   - `Student`: Assigned published exams, own in-progress attempts, own activity event logging, and own published results.
-- **Zero Answer-Key Leakage (`QuestionDtos.cs`):**
+- **Zero Answer-Key Leakage & Gated Answer Review (`QuestionDtos.cs`, `ResultService.cs`):**
   - `QuestionAdminDto` includes `Options[{ id, optionText, isCorrect, orderIndex }]` for Admin/Examiner endpoints only.
-  - `QuestionStudentDto` includes `Options[{ id, optionText, orderIndex }]` and strictly omits `IsCorrect` and `Explanation` on all student attempt endpoints.
+  - `QuestionStudentDto` includes `Options[{ id, optionText, orderIndex }]` and strictly omits `IsCorrect` and `Explanation` on all in-progress student attempt endpoints (`StudentAttemptPage` also allows option deselection via nullable `SelectedOptionId`).
+  - `ResultService.GetMyResultDetailAsync` (`GET /api/results/my/{examId}`) enforces a double server-side gate: both `Exam.ResultsPublished == true` and `Exam.AllowAnswerReview == true` must hold (`403 Forbidden` otherwise) before exposing `Correct`/`Wrong`/`Unanswered` question statuses, chosen vs. correct options, and explanations.
 
 ---
 

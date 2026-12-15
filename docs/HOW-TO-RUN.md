@@ -92,19 +92,19 @@ Open the web app at: `http://localhost:5173`
 
 ---
 
-## 8. Free Cloud Deployment (Neon + Render + Vercel)
+## 8. Free Cloud Deployment (Neon + Render + Cloudflare / Vercel)
 
-ExamSphere runs cleanly at **$0/month** across three free tiers:
+ExamSphere runs at **$0/month** across three free tiers:
 
 1. **PostgreSQL Database (`Neon`):**
-   - Create a free project at [neon.tech](https://neon.tech/) and copy the connection string (`postgresql://...`).
+   - Create a free project at [neon.tech](https://neon.tech/) and copy its connection string (`postgresql://...`).
 2. **Backend `.NET 10` API (`Render`):**
-   - Create a **New Blueprint** or **Web Service (Docker)** linked to this repository (`render.yaml` and `backend/Dockerfile` are already included).
+   - Create a **New Blueprint** or **Web Service (Docker)** linked to this repository (`render.yaml` and `backend/Dockerfile` are included).
    - Set environment variables:
      - `DATABASE_CONNECTION_STRING`: your Neon `postgresql://...` connection string (auto-normalized for Npgsql, and EF Core automatically migrates and seeds on first startup).
      - `JWT_SECRET`: auto-generated or any 32+ char secret.
-     - `ALLOWED_ORIGINS`: your Vercel frontend URL (e.g., `https://examsphere.vercel.app`).
+     - `ALLOWED_ORIGINS`: your deployed frontend URL (e.g., `https://examsphere.priyanshuraj2077.workers.dev`).
      - `ENABLE_SWAGGER`: `true` (optional).
-3. **Frontend SPA (`Vercel` or `Cloudflare Pages`):**
-   - Import the repo with **Root Directory** = `frontend`, Build Command = `npm run build`, Output Directory = `dist` (`frontend/vercel.json` and `frontend/public/_redirects` already handle React Router refreshes).
-   - Set `VITE_API_URL` = your Render backend URL (e.g., `https://examsphere-api.onrender.com`).
+3. **Frontend SPA (`Cloudflare Workers Assets` or `Vercel`):**
+   - **Cloudflare Workers (`wrangler.jsonc` at repo root):** Set Build command `npm --prefix frontend ci && npm --prefix frontend run build`, Deploy command `npx wrangler deploy`, plus Build variables `VITE_API_URL` = your Render backend URL and `NODE_VERSION` = `22`.
+   - **Vercel (`frontend/vercel.json`):** Set **Root Directory** = `frontend`, Build Command = `npm run build`, Output Directory = `dist`, and `VITE_API_URL` = your Render backend URL.

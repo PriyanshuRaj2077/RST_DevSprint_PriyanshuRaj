@@ -415,10 +415,41 @@
         },
         {
           "name": "Toggle Publish Results",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Publish results toggled (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [{ "key": "Authorization", "value": "Bearer {{examinerToken}}" }],
             "url": "{{baseUrl}}/api/exams/{{examId}}/publish-results"
+          }
+        },
+        {
+          "name": "Toggle Allow Answer Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Answer review setting toggled (200)', function () { pm.response.to.have.status(200); });",
+                  "pm.expect(pm.response.json().allowAnswerReview).to.be.a('boolean');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{examinerToken}}" }],
+            "url": "{{baseUrl}}/api/exams/{{examId}}/answer-review"
           }
         },
         {
@@ -545,6 +576,21 @@
             },
             "url": "{{baseUrl}}/api/attempts/{{attemptId}}/answers"
           }
+        },
+        {
+          "name": "Clear / Deselect Student Answer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"questionId\": \"{{questionId}}\",\n  \"selectedOptionId\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/attempts/{{attemptId}}/answers"
+          }
         }
       ]
     },
@@ -553,10 +599,42 @@
       "item": [
         {
           "name": "Get My Published Results (Student)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student published results retrieved (200)', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
             "url": "{{baseUrl}}/api/results/my"
+          }
+        },
+        {
+          "name": "Get My Detailed Question Breakdown (Student)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Detailed breakdown returns 200 (or 403 when withheld)', function () {",
+                  "  pm.expect([200, 403]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+            "url": "{{baseUrl}}/api/results/my/{{examId}}"
           }
         },
         {
