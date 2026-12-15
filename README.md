@@ -8,9 +8,9 @@ ExamSphere is a full-stack online examination, auto-grading, and browser-activit
 
 Educational institutions and technical assessment teams need an online examination platform that prevents client-side timer tampering, isolates answer keys from test-takers, recovers cleanly from browser refreshes or network drops, and surfaces exam integrity signals without fragile client-only enforcement.
 
-ExamSphere solves this by enforcing UTC examination windows and per-attempt deadlines on the server, persisting every answer atomically in PostgreSQL, running a dual-layer (lazy + `BackgroundService`) auto-finalizer, and capturing best-effort browser review signals (`TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`).
+ExamSphere solves this by enforcing UTC examination windows and per-attempt deadlines on the server, persisting every answer atomically in PostgreSQL, running a dual-layer (lazy + `BackgroundService`) auto-finalizer, supporting per-exam strictness controls (`Relaxed`, `Standard`, `Hardest`, `Custom`, `HardLock` fullscreen, max-violation auto-submit), and capturing best-effort browser + local in-browser camera text-summary signals (`<= 500` chars plain text only; zero image/video uploads).
 
-> **Monitoring Note:** Browser activity monitoring is **best-effort only** and provides review signals for Examiners and Administrators rather than cryptographic proctoring guarantees.
+> **Monitoring Note:** Browser activity and local camera face-detection monitoring are **best-effort only** and provide review signals for Examiners and Administrators rather than cryptographic proctoring guarantees.
 
 ---
 
@@ -19,7 +19,7 @@ ExamSphere solves this by enforcing UTC examination windows and per-attempt dead
 - **Backend:** .NET 10 (`net10.0`) ASP.NET Core Web API, Entity Framework Core 10, `Npgsql.EntityFrameworkCore.PostgreSQL`
 - **Database:** PostgreSQL 18 (`examsphere`, 11 normalized tables, `uuid` PKs, string-converted enums)
 - **Authentication & RBAC:** JWT Bearer (`Microsoft.AspNetCore.Authentication.JwtBearer`), ASP.NET `PasswordHasher<User>`, role-scoped policies (`Admin`, `Examiner`, `Student`)
-- **Frontend:** React 19, TypeScript, Vite, Axios, React Router
+- **Frontend:** React 19, TypeScript, Vite, Axios, React Router, `@mediapipe/tasks-vision` (local in-browser BlazeFace text-summary detector), left-sidebar UI styled with `DESIGN.md` tokens
 - **API Tooling:** Swashbuckle OpenAPI / Swagger UI (`10.1.0`) & Postman Collection v2.1 (`docs/ExamSphere.postman_collection.json`)
 
 ---
@@ -80,10 +80,10 @@ All endpoints return uniform error JSON `{ "statusCode", "message", "errors" }` 
 | **Users** | `GET /api/users`, `POST /api/users`, `PUT /api/users/{id}`, `PATCH /api/users/{id}/deactivate` | `Admin` |
 | **Subjects** | `GET /api/subjects`, `POST /api/subjects`, `PUT /api/subjects/{id}`, `DELETE /api/subjects/{id}` | `Admin`, `Examiner` |
 | **Questions** | `GET /api/questions`, `GET /api/questions/{id}`, `POST /api/questions`, `PUT /api/questions/{id}`, `DELETE /api/questions/{id}` | `Admin`, `Examiner` |
-| **Examinations** | `GET /api/exams`, `GET /api/exams/students`, `GET /api/exams/{id}`, `POST /api/exams`, `PUT /api/exams/{id}`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/publish-results`, `POST /api/exams/{id}/assign` | `Admin`, `Examiner` |
+| **Examinations** | `GET /api/exams`, `GET /api/exams/students`, `GET /api/exams/{id}`, `POST /api/exams`, `PUT /api/exams/{id}`, `PATCH /api/exams/{id}/publish`, `PATCH /api/exams/{id}/publish-results`, `PATCH /api/exams/{id}/proctoring`, `POST /api/exams/{id}/assign` | `Admin`, `Examiner` |
 | **Attempts & Answers** | `GET /api/student/exams`, `POST /api/attempts/start/{examId}`, `GET /api/attempts/{attemptId}/state`, `PUT /api/attempts/{attemptId}/answers`, `POST /api/attempts/{attemptId}/submit` | `Student` |
 | **Results** | `GET /api/results/my`, `GET /api/results/exam/{examId}` | `Student` / `Admin`, `Examiner` |
-| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/dashboard/summary` | `Student` / `Admin`, `Examiner` |
+| **Monitoring & Dashboard** | `POST /api/monitoring/events`, `GET /api/monitoring/exam/{examId}`, `GET /api/monitoring/exam/{examId}/student/{studentId}`, `GET /api/dashboard/summary` | `Student` / `Admin`, `Examiner` |
 
 ---
 

@@ -438,6 +438,23 @@
         },
         {
           "name": "Configure Exam Proctoring Strictness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Proctoring policy updated (200)', function () { pm.response.to.have.status(200); });",
+                  "const policy = pm.response.json();",
+                  "pm.test('Hardest policy applied', function () {",
+                  "  pm.expect(policy.strictnessLevel).to.eql('Hardest');",
+                  "  pm.expect(policy.fullscreenPolicy).to.eql('HardLock');",
+                  "  pm.expect(policy.enableCameraMonitoring).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "PATCH",
             "header": [
@@ -446,7 +463,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"strictnessLevel\": \"Hardest\",\n  \"enableCameraMonitoring\": true,\n  \"requireCameraToStart\": true,\n  \"fullscreenPolicy\": \"HardLock\",\n  \"trackTabSwitch\": true,\n  \"blockCopyPaste\": true,\n  \"maxViolationsBeforeAutoSubmit\": 5\n}"
+              "raw": "{\n  \"strictnessLevel\": \"Hardest\",\n  \"enableCameraMonitoring\": true,\n  \"requireCameraToStart\": true,\n  \"fullscreenPolicy\": \"HardLock\",\n  \"trackTabSwitch\": true,\n  \"blockCopyPaste\": true,\n  \"maxViolationsBeforeAutoSubmit\": 3\n}"
             },
             "url": "{{baseUrl}}/api/exams/{{examId}}/proctoring"
           }
@@ -481,6 +498,7 @@
                   "}",
                   "pm.test('No isCorrect leaked to student', function () {",
                   "  pm.expect(pm.response.text()).to.not.include('isCorrect');",
+                  "  pm.expect(state.proctoringPolicy).to.be.an('object');",
                   "});"
                 ]
               }
@@ -571,6 +589,22 @@
         },
         {
           "name": "Log Local AI Camera Summary (Student - Plain Text Only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Camera text summary logged (201)', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Classified as non-violation Camera source', function () {",
+                  "  pm.expect(body.source).to.eql('Camera');",
+                  "  pm.expect(body.isViolation).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -579,7 +613,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"CameraSummary\",\n  \"source\": \"Camera\",\n  \"details\": \"Single face visible in frame (1 detected).\"\n}"
+              "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"CameraSummary\",\n  \"source\": \"Camera\",\n  \"details\": \"Periodic camera check: 1 face detected normally.\"\n}"
             },
             "url": "{{baseUrl}}/api/monitoring/events"
           }
@@ -594,6 +628,23 @@
         },
         {
           "name": "Get Student Monitoring Timeline (Admin/Examiner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student monitoring drilldown returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Includes student, counts, and chronological logs', function () {",
+                  "  pm.expect(body.student).to.be.an('object');",
+                  "  pm.expect(body.counts).to.be.an('object');",
+                  "  pm.expect(body.logs).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{examinerToken}}" }],
@@ -837,6 +888,35 @@
             "method": "POST",
             "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
             "url": "{{baseUrl}}/api/attempts/{{attemptId}}/submit"
+          }
+        },
+        {
+          "name": "Case 6 - Reject Image or Base64 Monitoring Payload (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects base64/image payloads in monitoring details (400)', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().statusCode).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{studentToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attemptId\": \"{{attemptId}}\",\n  \"eventType\": \"CameraSummary\",\n  \"source\": \"Camera\",\n  \"details\": \"data:image/png;base64,iVBORw0KGgo=\"\n}"
+            },
+            "url": "{{baseUrl}}/api/monitoring/events"
           }
         }
       ]

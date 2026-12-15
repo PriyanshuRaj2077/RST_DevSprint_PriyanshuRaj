@@ -28,6 +28,7 @@ erDiagram
     Examinations ||--o{ ExamAssignments : "assigned_via (Restrict)"
     Examinations ||--o{ ExamAttempts : "attempted_in (Restrict)"
     Examinations ||--o{ ExamResults : "summarized_in (Restrict)"
+    Examinations ||--o{ ExamActivityLogs : "monitored_in (Restrict)"
 
     ExamAttempts ||--o{ StudentAnswers : "stores (Restrict)"
     ExamAttempts ||--o| ExamResults : "evaluated_by (Restrict)"
@@ -147,12 +148,13 @@ erDiagram
 
     ExamActivityLogs {
         uuid Id PK
+        uuid ExamId FK
         uuid AttemptId FK
         uuid StudentId FK
         varchar_32 EventType
         varchar_32 Source
         boolean IsViolation
-        varchar_1000 Details
+        varchar_500 Details
         timestamptz OccurredAt
     }
 ```
@@ -219,6 +221,13 @@ erDiagram
 | `PassingMarks` | `integer` | `NOT NULL` | `0 <= PassingMarks <= TotalMarks` |
 | `IsPublished` | `boolean` | `NOT NULL` | Visible to assigned students when `true` |
 | `ResultsPublished` | `boolean` | `NOT NULL` | Controls student result visibility |
+| `StrictnessLevel` | `character varying(32)` | `NOT NULL` | `Relaxed`, `Standard`, `Hardest`, `Custom` |
+| `EnableCameraMonitoring` | `boolean` | `NOT NULL` | Enables local browser camera text-summary monitor |
+| `RequireCameraToStart` | `boolean` | `NOT NULL` | Locks questions until webcam permission is active |
+| `FullscreenPolicy` | `character varying(32)` | `NOT NULL` | `Off`, `WarnOnly`, `HardLock` |
+| `TrackTabSwitch` | `boolean` | `NOT NULL` | Tracks `TabSwitch` and `WindowBlur` events |
+| `BlockCopyPaste` | `boolean` | `NOT NULL` | Blocks `copy`, `paste`, and `contextmenu` |
+| `MaxViolationsBeforeAutoSubmit` | `integer` | `NULL` | Auto-finalizes attempt after N violations (`1..50`) |
 | `CreatedAt` | `timestamp with time zone` | `NOT NULL` | UTC creation timestamp |
 | `UpdatedAt` | `timestamp with time zone` | `NULL` | UTC last update timestamp |
 
@@ -283,8 +292,11 @@ erDiagram
 | Column | PostgreSQL Type | Constraints | Notes |
 |---|---|---|---|
 | `Id` | `uuid` | `PK` | Log ID |
+| `ExamId` | `uuid` | `FK -> Examinations(Id)` (`Restrict`) | Exam scope (part of composite index `IX_ExamActivityLogs_ExamId_StudentId_OccurredAt`) |
 | `AttemptId` | `uuid` | `FK -> ExamAttempts(Id)` (`Restrict`) | Active attempt reference |
 | `StudentId` | `uuid` | `FK -> Users(Id)` (`Restrict`) | Student reference |
-| `EventType` | `character varying(32)` | `NOT NULL` | `TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, etc. |
-| `Details` | `character varying(1000)` | `NULL` | Optional client signal context |
+| `EventType` | `character varying(32)` | `NOT NULL` | `TabSwitch`, `WindowBlur`, `FullscreenExit`, `CopyPaste`, `ContextMenu`, `CameraNoFace`, `CameraMultipleFaces`, `CameraObstructed`, `CameraDisconnected`, `CameraSummary` |
+| `Source` | `character varying(32)` | `NOT NULL` | `"Browser"` or `"Camera"` |
+| `IsViolation` | `boolean` | `NOT NULL` | `true` for active rule violations; `false` for `CameraSummary` or disabled rules |
+| `Details` | `character varying(500)` | `NULL` | Plain-text summary only (base64/image payloads rejected) |
 | `OccurredAt` | `timestamp with time zone` | `NOT NULL` | Server-stamped UTC timestamp |
