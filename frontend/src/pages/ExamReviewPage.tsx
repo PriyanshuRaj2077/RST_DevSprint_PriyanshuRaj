@@ -222,6 +222,10 @@ export default function ExamReviewPage() {
                       <span className="caption">Context Menu</span>
                       <strong>{studentDetail.counts.contextMenuCount}</strong>
                     </div>
+                    <div className="signal-pill">
+                      <span className="caption">Audio Alerts</span>
+                      <strong>{(studentDetail.counts as typeof studentDetail.counts & { audioNoiseCount?: number }).audioNoiseCount ?? 0}</strong>
+                    </div>
                   </div>
                 </div>
 
@@ -332,6 +336,7 @@ export default function ExamReviewPage() {
                       <th>Fullscreen Exit</th>
                       <th>Copy / Paste</th>
                       <th>Context Menu</th>
+                      <th>Audio Alerts</th>
                       <th>Camera Alerts</th>
                       <th>Violations</th>
                       <th>Total Events</th>
@@ -357,6 +362,7 @@ export default function ExamReviewPage() {
                         <td>{s.fullscreenExitCount}</td>
                         <td>{s.copyPasteCount}</td>
                         <td>{s.contextMenuCount}</td>
+                        <td>{(s as typeof s & { audioNoiseCount?: number }).audioNoiseCount ?? 0}</td>
                         <td>{s.totalCameraAlerts}</td>
                         <td className="strong-cell">{s.totalViolations}</td>
                         <td>{s.totalEvents}</td>

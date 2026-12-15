@@ -14,7 +14,8 @@ public class MonitoringService
         ActivityEventType.WindowBlur,
         ActivityEventType.FullscreenExit,
         ActivityEventType.CopyPaste,
-        ActivityEventType.ContextMenu
+        ActivityEventType.ContextMenu,
+        ActivityEventType.AudioNoiseDetected
     ];
 
     private static readonly HashSet<ActivityEventType> AllowedCameraEventTypes =
@@ -168,6 +169,7 @@ public class MonitoringService
                     FullscreenExitCount = counts.FullscreenExitCount,
                     CopyPasteCount = counts.CopyPasteCount,
                     ContextMenuCount = counts.ContextMenuCount,
+                    AudioNoiseCount = counts.AudioNoiseCount,
                     CameraNoFaceCount = counts.CameraNoFaceCount,
                     CameraMultipleFacesCount = counts.CameraMultipleFacesCount,
                     CameraObstructedCount = counts.CameraObstructedCount,
@@ -252,7 +254,7 @@ public class MonitoringService
 
     private static bool ComputeIsViolation(Examination exam, ActivityEventType eventType, bool isCameraEvent)
     {
-        if (eventType == ActivityEventType.CameraSummary)
+        if (eventType is ActivityEventType.CameraSummary or ActivityEventType.AudioNoiseDetected)
         {
             return false;
         }
@@ -278,6 +280,7 @@ public class MonitoringService
         var fullscreenExitCount = logs.Count(l => l.EventType == ActivityEventType.FullscreenExit);
         var copyPasteCount = logs.Count(l => l.EventType == ActivityEventType.CopyPaste);
         var contextMenuCount = logs.Count(l => l.EventType == ActivityEventType.ContextMenu);
+        var audioNoiseCount = logs.Count(l => l.EventType == ActivityEventType.AudioNoiseDetected);
         var cameraNoFaceCount = logs.Count(l => l.EventType == ActivityEventType.CameraNoFace);
         var cameraMultipleFacesCount = logs.Count(l => l.EventType == ActivityEventType.CameraMultipleFaces);
         var cameraObstructedCount = logs.Count(l => l.EventType == ActivityEventType.CameraObstructed);
@@ -286,7 +289,8 @@ public class MonitoringService
         var totalViolations = logs.Count(l => l.IsViolation);
 
         var totalEvents = tabSwitchCount + windowBlurCount + fullscreenExitCount + copyPasteCount + contextMenuCount
-            + cameraNoFaceCount + cameraMultipleFacesCount + cameraObstructedCount + cameraDisconnectedCount + cameraSummaryCount;
+            + audioNoiseCount + cameraNoFaceCount + cameraMultipleFacesCount + cameraObstructedCount
+            + cameraDisconnectedCount + cameraSummaryCount;
 
         return new StudentDrilldownCountsDto
         {
@@ -295,6 +299,7 @@ public class MonitoringService
             FullscreenExitCount = fullscreenExitCount,
             CopyPasteCount = copyPasteCount,
             ContextMenuCount = contextMenuCount,
+            AudioNoiseCount = audioNoiseCount,
             CameraNoFaceCount = cameraNoFaceCount,
             CameraMultipleFacesCount = cameraMultipleFacesCount,
             CameraObstructedCount = cameraObstructedCount,
@@ -327,7 +332,7 @@ public class MonitoringService
             || (!AllowedBrowserEventTypes.Contains(parsed) && !AllowedCameraEventTypes.Contains(parsed)))
         {
             throw new BadRequestException(
-                "EventType must be one of: TabSwitch, WindowBlur, FullscreenExit, CopyPaste, ContextMenu, CameraNoFace, CameraMultipleFaces, CameraObstructed, CameraDisconnected, CameraSummary.");
+                "EventType must be one of: TabSwitch, WindowBlur, FullscreenExit, CopyPaste, ContextMenu, AudioNoiseDetected, CameraNoFace, CameraMultipleFaces, CameraObstructed, CameraDisconnected, CameraSummary.");
         }
 
         return parsed;

@@ -113,6 +113,10 @@ export default function DashboardPage() {
                 <strong>{summary.activitySummary.totalContextMenus}</strong>
               </div>
               <div className="signal-pill">
+                <span className="caption">Audio Alerts</span>
+                <strong>{(summary.activitySummary as typeof summary.activitySummary & { audioNoiseCount?: number }).audioNoiseCount ?? 0}</strong>
+              </div>
+              <div className="signal-pill">
                 <span className="caption">Camera Alerts</span>
                 <strong>{summary.activitySummary.totalCameraAlerts}</strong>
               </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import apiClient, { extractErrorMessage } from '../api/client';
+import { useAudioMonitor } from '../hooks/useAudioMonitor';
 import { useCameraMonitor } from '../hooks/useCameraMonitor';
 import { useExamMonitor } from '../hooks/useExamMonitor';
 import type { AttemptState, ProctoringPolicyDto, SubmitAttemptResponse } from '../types';
@@ -105,6 +106,11 @@ export default function StudentAttemptPage() {
     enabled: Boolean(isInProgress && activePolicy.enableCameraMonitoring),
     onServerAutoFinalized: handleServerAutoFinalized,
     onCameraWarning: handleCameraWarning,
+  });
+
+  const { audioStatus, audioWarning, dismissAudioWarning } = useAudioMonitor({
+    attemptId,
+    enabled: Boolean(isInProgress),
   });
 
   useEffect(() => {
@@ -240,7 +246,7 @@ export default function StudentAttemptPage() {
       (cameraStatus === 'denied' || cameraStatus === 'disconnected'),
   );
   const isWorkspaceLocked = isHardLockBlocked || isCameraGateBlocked;
-  const activeToastMessage = warningMessage ?? cameraWarning;
+  const activeToastMessage = warningMessage ?? cameraWarning ?? audioWarning;
 
   return (
     <div className="page-shell">
@@ -255,6 +261,12 @@ export default function StudentAttemptPage() {
             <button type="button" className="btn btn-tertiary btn-sm" onClick={() => void enterFullscreen()}>
               Re-enter Fullscreen
             </button>
+          )}
+
+          {isInProgress && (
+            <span className={`badge ${audioStatus === 'active' ? 'badge-positive' : 'badge-neutral'}`}>
+              Mic Monitoring: {audioStatus === 'active' ? 'Active' : 'Unavailable'}
+            </span>
           )}
 
           <span className={`badge ${violationCount > 0 || warningCount > 0 ? 'badge-warning' : 'badge-neutral'}`}>
@@ -290,6 +302,7 @@ export default function StudentAttemptPage() {
             onClick={() => {
               dismissWarning();
               setCameraWarning(null);
+              dismissAudioWarning();
             }}
           >
             Dismiss

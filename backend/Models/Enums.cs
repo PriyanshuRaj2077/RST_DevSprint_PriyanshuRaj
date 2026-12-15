@@ -54,5 +54,6 @@ public enum ActivityEventType
     CameraMultipleFaces,
     CameraObstructed,
     CameraDisconnected,
-    CameraSummary
+    CameraSummary,
+    AudioNoiseDetected
 }

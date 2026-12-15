@@ -31,6 +31,7 @@ public class StudentMonitoringSummaryDto
     public int FullscreenExitCount { get; set; }
     public int CopyPasteCount { get; set; }
     public int ContextMenuCount { get; set; }
+    public int AudioNoiseCount { get; set; }
     public int CameraNoFaceCount { get; set; }
     public int CameraMultipleFacesCount { get; set; }
     public int CameraObstructedCount { get; set; }
@@ -79,6 +80,7 @@ public class StudentDrilldownCountsDto
     public int FullscreenExitCount { get; set; }
     public int CopyPasteCount { get; set; }
     public int ContextMenuCount { get; set; }
+    public int AudioNoiseCount { get; set; }
     public int CameraNoFaceCount { get; set; }
     public int CameraMultipleFacesCount { get; set; }
     public int CameraObstructedCount { get; set; }
